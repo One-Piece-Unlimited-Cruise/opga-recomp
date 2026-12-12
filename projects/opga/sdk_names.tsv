@@ -12,3 +12,9 @@
 80202550	__DVDClearWaitingQueue	four empty OSThreadQueue-style lists {self, self} at 0x803658F8, +8, +0x10, +0x18; called by DVDInit at 801ffc9c
 80210a14	GXInit	OSRegisterVersion; __GXData (*(r2-0x3928)) +0x5A8 = 0, +0x5A9 = +0x5AA = 1; __cpReg / __piReg / __peReg / __memReg = 0xCC000000 / 0xCC003000 / 0xCC001000 / 0xCC004000 (r13-0x72BC / -0x72C0 / -0x72B8 / -0x72B4); __GXFifoInit 80211e74; GXInitFifoBase 80211a80 on the FIFO object 0x80365D60, which it returns; tail call __GXInitGX 80211014; called by the game at 80259e88 (in 80259d28)
 80211e74	__GXFifoInit	__OSSetInterruptHandler(0x11, GXCPInterruptHandler 8021194c), __OSUnmaskInterrupts(0x4000), r13-0x7290 = OSGetCurrentThread(), r13-0x7288 / -0x7298 / -0x7294 = 0; called by GXInit at 80210a88
+80202fb8	VISetPreRetraceCallback	swaps the callback at r13-0x73FC (0x803F89A4) inside OSDisableInterrupts / OSRestoreInterrupts and returns the old one; __VIRetraceHandler 80202d44 calls it with the retrace count before the post-retrace callback
+80202ffc	VISetPostRetraceCallback	same shape on r13-0x73F8 (0x803F89A8); __VIRetraceHandler 80202d44 calls it after the register flush, before OSWakeupThread(r13-0x7404)
+80203c64	VIConfigure	base 0x80365988 (lis 0x8036 / addi 0x5988 at 80203c70 / 80203c84); stores HorVer DispSizeX / FBSizeX / FBSizeY / PanSizeX / PanSizeY / DispSizeY at +0xF4 / +0x102 / +0x104 / +0x10A / +0x10C / +0xF6 (80203e0c-80203e98)
+8020446c	VIConfigurePan	stores HorVer PanSizeX / PanSizeY / DispSizeY at +0x10A / +0x10C / +0xF6 (802044b0-80204500) through the same base
+80204a18	VIGetRetraceCount	lwz r3,-0x740C(r13); blr (the count __VIRetraceHandler increments)
+80204ac4	VIGetNextField	reads HorVer 0x80365A78 +0xA and the timing pointer r13-0x73C8 with the current display position (80204a20), returns 0 or 1

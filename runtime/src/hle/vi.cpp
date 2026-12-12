@@ -134,19 +134,19 @@ ViState g_vi;
 
 
 // Guest-side state addresses used by the SDK's VI globals.
-const uint32_t kViInitializedFlagAddr   = OPGA_TODO(MKW_GADDR, 80386B38);
-const uint32_t kViTvFormatAddr          = OPGA_TODO(MKW_GADDR, 80386BA8);
-const uint32_t kViRenderWidthAddr       = OPGA_TODO(MKW_GADDR, 80350864);
-const uint32_t kViRenderHeightAddr      = OPGA_TODO(MKW_GADDR, 80350866);
-const uint32_t kViXfbWidthAddr          = OPGA_TODO(MKW_GADDR, 80350872);
-const uint32_t kViXfbHeightAddr         = OPGA_TODO(MKW_GADDR, 8035087C);
-const uint32_t kViRetraceCountAddr      = OPGA_TODO(MKW_GADDR, 80386BE4); // matches VIWaitForRetrace/handler
-const uint32_t kViTimingGuardAddr       = OPGA_TODO(MKW_GADDR, 80386B44);
-const uint32_t kViPreRetraceCallback    = OPGA_TODO(MKW_GADDR, 80386BB8);
-const uint32_t kViPostRetraceCallback   = OPGA_TODO(MKW_GADDR, 80386BB4);
-const uint32_t kViNextFrameBufferAddr   = OPGA_TODO(MKW_GADDR, 80386BA0);
-const uint32_t kViNextFrameBufferHwAddr = OPGA_TODO(MKW_GADDR, 80350890);
-const uint32_t kViRetraceQueueAddr      = OPGA_TODO(MKW_GADDR, 80386BC0); // Thread queue for VIWaitForRetrace
+const uint32_t kViInitializedFlagAddr   = MKW_GADDR(803F8990 /*mkw:80386B38*/);
+const uint32_t kViTvFormatAddr          = MKW_GADDR(803F89DC /*mkw:80386BA8*/);
+const uint32_t kViRenderWidthAddr       = MKW_GADDR(80365A7C /*mkw:80350864*/);
+const uint32_t kViRenderHeightAddr      = MKW_GADDR(80365A7E /*mkw:80350866*/);
+const uint32_t kViXfbWidthAddr          = MKW_GADDR(80365A8A /*mkw:80350872*/);
+const uint32_t kViXfbHeightAddr         = MKW_GADDR(80365A94 /*mkw:8035087C*/);
+const uint32_t kViRetraceCountAddr      = MKW_GADDR(803F8994 /*mkw:80386BE4*/); // matches VIWaitForRetrace/handler
+const uint32_t kViTimingGuardAddr       = MKW_GADDR(803F89C8 /*mkw:80386B44*/);
+const uint32_t kViPreRetraceCallback    = MKW_GADDR(803F89A4 /*mkw:80386BB8*/);
+const uint32_t kViPostRetraceCallback   = MKW_GADDR(803F89A8 /*mkw:80386BB4*/);
+const uint32_t kViNextFrameBufferAddr   = MKW_GADDR(80365AA8 /*mkw:80386BA0*/);
+const uint32_t kViNextFrameBufferHwAddr = MKW_GADDR(80365AA8 /*mkw:80350890*/);
+const uint32_t kViRetraceQueueAddr      = MKW_GADDR(803F899C /*mkw:80386BC0*/); // Thread queue for VIWaitForRetrace
 
 std::chrono::microseconds IntervalForFormat(uint32_t tvFormat) {
     // NTSC-ish defaults to 60 Hz; PAL uses 50 Hz.
@@ -680,7 +680,7 @@ extern "C" void VISetPreRetraceCallback_HLE_801b90f4(CpuContext* ctx)
     }
     ViSetR3(ctx, prev);
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801B90F4, VISetPreRetraceCallback_HLE_801b90f4, (CpuContext* ctx), (ctx));
+PPC_NATIVE_OVERRIDE_VOID(80202FB8 /*mkw:801B90F4*/, VISetPreRetraceCallback_HLE_801b90f4, (CpuContext* ctx), (ctx));
 
 // -----------------------------------------------------------------------------
 // VISetPostRetraceCallback (0x801B9138)
@@ -698,7 +698,7 @@ extern "C" void VISetPostRetraceCallback_HLE_801b9138(CpuContext* ctx)
     }
     ViSetR3(ctx, prev);
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801B9138, VISetPostRetraceCallback_HLE_801b9138, (CpuContext* ctx), (ctx));
+PPC_NATIVE_OVERRIDE_VOID(80202FFC /*mkw:801B9138*/, VISetPostRetraceCallback_HLE_801b9138, (CpuContext* ctx), (ctx));
 
 // -----------------------------------------------------------------------------
 // VIGetDTVStatus (0x801BAD38)
@@ -753,7 +753,7 @@ extern "C" void VIConfigure_HLE_801b9f6c(CpuContext* ctx)
 
     ViSetR3(ctx, 0);
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801B9F6C, VIConfigure_HLE_801b9f6c, (CpuContext* ctx), (ctx));
+PPC_NATIVE_OVERRIDE_VOID(80203C64 /*mkw:801B9F6C*/, VIConfigure_HLE_801b9f6c, (CpuContext* ctx), (ctx));
 
 extern "C" void VIFlush_HLE_801ba9a4(CpuContext* ctx)
 {
@@ -845,7 +845,7 @@ extern "C" void VIGetRetraceCount_HLE_801baba4(CpuContext* ctx)
     ViSetR3(ctx, count);
     VI_HLE_PollRetrace(ctx);
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801BABA4, VIGetRetraceCount_HLE_801baba4, (CpuContext* ctx), (ctx));
+PPC_NATIVE_OVERRIDE_VOID(80204A18 /*mkw:801BABA4*/, VIGetRetraceCount_HLE_801baba4, (CpuContext* ctx), (ctx));
 
 extern "C" void VIGetNextField_HLE_801babac(CpuContext* ctx)
 {
@@ -858,7 +858,7 @@ extern "C" void VIGetNextField_HLE_801babac(CpuContext* ctx)
     ViSetR3(ctx, fieldOdd ? 1 : 0);
     VI_HLE_PollRetrace(ctx);
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801BABAC, VIGetNextField_HLE_801babac, (CpuContext* ctx), (ctx));
+PPC_NATIVE_OVERRIDE_VOID(80204AC4 /*mkw:801BABAC*/, VIGetNextField_HLE_801babac, (CpuContext* ctx), (ctx));
 
 extern "C" void VIGetCurrentLine_HLE_801bac48(CpuContext* ctx)
 {

@@ -15,3 +15,27 @@
 803867C4	803F8B10	__GXCurrentThread = r13-0x7290: __GXFifoInit 80211e74 stores OSGetCurrentThread() there (80211ea0)
 803867D0	803F8B34	PE thread queue = r13-0x726C: __GXPEInit 80213880 OSInitThreadQueue (802138ac), GXFinishInterruptHandler 80213800 OSWakeupThread (80213864)
 803867D8	803F8B30	draw-done flag (byte) = r13-0x7270: GXFinishInterruptHandler 80213800 stb 1 (8021382c)
+80386918	803F88A8	Reschedule (scheduler disable count) = r13-0x74F8: SelectThread 801fc7c4 returns 0 while it is > 0 (lwz at 801fc7e4); __OSThreadInit clears it (801fc46c)
+8038691C	803F88A4	RunQueueHint = r13-0x74FC: SelectThread sets it to 1 when it requeues the running thread (801fc8b4) and clears it (801fc938); __OSReschedule 801fc9ec tests it
+80386920	803F88A0	RunQueueBits = r13-0x7500: SelectThread cntlzw / or / andc on it (801fc834, 801fc8b0, 801fc990); __OSThreadInit clears it (801fc400)
+803477B0	80364D98	RunQueue[32] (8 bytes each): SelectThread lis 0x8036 / addi 0x4D98 (801fc7c8 / 801fc7d8), indexed by priority * 8; __OSThreadInit initializes all 32 (801fc414 loop)
+803478B0	803654C8	IdleContext = RunQueue + 0x730: SelectThread OSSetCurrentContext / OSClearContext on it while no thread is ready (801fc904, 801fc92c); __OSThreadInit OSClearContext (801fc45c)
+80347498	803651B0	DefaultThread = RunQueue + 0x418: __OSThreadInit 801fc368 sets it up (state +0x2C8 = 2 at 801fc36c) and makes it current (0x800000E4 at 801fc3f4)
+80385AE0	803F8368	SwitchThreadCallback pointer = r13-0x7A38: SelectThread calls it (lwz / blrl at 801fc8e4, 801fc9ac); __OSThreadInit at 801fc3e4
+803868F8	803F8850	__OSInterruptTable pointer = r13-0x7550: __OSSetInterruptHandler 801fa284 (lwz at 801fa288)
+803868A0	803F8828	AlarmQueue {head, tail} = r13-0x7578: OSInitAlarm 801f6018 clears both (801f6040-801f604c); OSCancelAlarm 801f6338 unlinks through it
+80347130	80364A50	OSCreateThread 801fca1c slow-path flag: when *(0x80364A50) != 0 the new thread gets SRR1 |= 0x900, +0x1A2 |= 1, +0x194 from r13-0x7A58 and FPRs filled with 0xFFFFFFFF
+80385AA8	803F8348	r13-0x7A58: OSCreateThread 801fca1c sets thread +0x194 = (*(r13-0x7A58) & 0xF8) | 4 on its slow path
+80386B38	803F8990	VI IsInitialized = r13-0x7410: VIInit 802032ec loads it (80203318) and stores 1 (80203330)
+80386B44	803F89C8	r13-0x73D8: __VIRetraceHandler 80202d44 compares it with 1 before flushing the shadow registers and then clears it; VIInit clears it (8020337c) (the RVL HLE writes 1 here)
+80386BA8	803F89DC	CurrTvMode = r13-0x73C4: VIGetTvFormat 80204bf8 switches on it (lwz at 80204c0c); __VIRetraceHandler refreshes it from HorVer +0x28 (0x80365AA0)
+80350864	80365A7C	HorVer.DispSizeX = 0x80365A78 + 4: VIConfigure 80203c64 sth at 80203e0c (base 0x80365988 + 0xF4)
+80350866	80365A7E	HorVer.DispSizeY = HorVer + 6: VIConfigure sth at 80203e98 (+0xF6)
+80350872	80365A8A	HorVer.FBSizeX = HorVer + 0x12: VIConfigure sth at 80203e24 (+0x102)
+8035087C	80365A94	HorVer + 0x1C (PanSizeY): VIConfigure sth at 80203e48 (+0x10C)
+80350890	80365AA8	HorVer.bufAddr = HorVer + 0x30: VISetNextFrameBuffer 80204930 stw at 80204954 (base 0x80365988 + 0x120)
+80386BA0	80365AA8	next frame buffer: GOQEAF keeps only HorVer.bufAddr (VISetNextFrameBuffer 80204930 stores there and sets r13-0x73B8 = 1); there is no separate NextBufAddr
+80386BE4	803F8994	retraceCount = r13-0x740C: VIWaitForRetrace 8020379c waits for it to change (802037b4 / 802037c4); __VIRetraceHandler increments it
+80386BB8	803F89A4	PreCB = r13-0x73FC (VISetPreRetraceCallback 80202fb8)
+80386BB4	803F89A8	PostCB = r13-0x73F8 (VISetPostRetraceCallback 80202ffc)
+80386BC0	803F899C	retraceQueue = r13-0x7404: VIWaitForRetrace OSSleepThread on it (802037bc); __VIRetraceHandler OSWakeupThread

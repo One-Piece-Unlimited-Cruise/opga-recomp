@@ -48,7 +48,7 @@ its `/*mkw:…*/` origin. None of them is evidence for OPGA.
 | M2 | Translate + compile + link with the GameCube aurora set | done (2026-12-12): `opga-recomp.exe` links and starts |
 | M3 | Wii-only runtime layers replaced (memory map, boot globals, DVD, IOS / NAND / SC / ES / WPAD / BT / WC24 off) | memory map, boot globals, time base and disc init done (2026-12-12); IOS / NAND / SC / WPAD / BT / WC24 open |
 | M4 | Boot to `main` (OSInit, `[opga] milestone main`) | done (2026-12-12) |
-| M5 | First GX frame, VI | GXInit done, first GXCopyDisp seen (2026-12-12); VI / scheduler open |
+| M5 | First GX frame, VI | GXInit, OS scheduler and VI globals done (2026-12-12); not yet a presented frame |
 | M6 | GameCube controller through PAD (aurora::pad), keyboard / mouse mapping | open |
 | M7 | Audio: AI / DSP / AX or the game's own mixer, ARAM through aurora AR / ARQ, CRI ADX streams | open |
 | M8 | Memory-card saves through CARD (aurora::card) | open |
@@ -155,37 +155,44 @@ stopped on "MMIO read blocked (non-GPU)" at `0xCC003024`. Correction (later the 
   (base=0x81770000 size=0x00080000)", "[opga] milestone frame" (one GXCopyDisp); the process stays up for the full
   20 s (exit=timeout) but the status line stays at copies=1.
 
+**OS scheduler and VI for GOQEAF (2026-12-12).**
+- `rebind_overrides.tsv` (24 rows, evidence in each): RunQueueBits / RunQueueHint / Reschedule (0x803F88A0 / A4 / A8),
+  RunQueue[32] 0x80364D98, DefaultThread 0x803651B0, IdleContext 0x803654C8, the switch-thread callback pointer, the
+  `__OSInterruptTable` pointer 0x803F8850, the alarm queue 0x803F8828, OSCreateThread's FP slow-path globals, and the VI
+  globals (IsInitialized, r13-0x73D8, TV mode, retrace count / queue, pre / post callbacks, `HorVer` 0x80365A78 fields
+  and bufAddr 0x80365AA8).
+- `sdk_names.tsv`: `VISetPreRetraceCallback` 80202FB8, `VISetPostRetraceCallback` 80202FFC, `VIConfigure` 80203C64,
+  `VIConfigurePan` 8020446C, `VIGetRetraceCount` 80204A18, `VIGetNextField` 80204AC4; the rebind binds their HLEs.
+- `fiber_manager.cpp`, `hle/os/os_internal.h`, `hle/os/os_thread.cpp` and `hle/vi.cpp` have no `OPGA_TODO` left. The
+  OSCreateThread HLE's FP slow path now fills 0x100 bytes per area with 0xFFFFFFFF, as GOQEAF does.
+- Rebind: 162 sites (154 addresses) mapped, 243 unbound, 71 TODO uses (60 distinct); check-bindings 111/111.
+- Run: past `VIWaitForRetrace` (no more scheduler poison); the remaining poison reads are the AX globals in
+  `__OSInitAudioSystem` (0x80386608..0x80386624). It stops after 2 s in `ARInit`.
+
 ## Current blocker
 
-After the first frame the game waits in `VIWaitForRetrace` (8020379C) and never copies a second frame. The OS
-scheduler HLEs read the MKWii scheduler globals as `OPGA_TODO` poison: `kSchedulerIdleFlagAddr` (MKWii 0x80386918,
-the scheduler disable count; ~4,900 poison reads in 20 s) in `fiber_manager.cpp` and `hle/os/os_internal.h`, with its
-neighbours `kSchedulerReschedCounterAddr` (0x8038691C), `kSchedulerPendingFlagAddr` (0x80386920) and the run-queue
-array `kThreadQueueArrayAddr` (0x803477B0). `vi.cpp` also reads `kViInitializedFlagAddr` (0x80386B38) as poison.
+`ARInit` (80207514), called by the game's system init 80259D28 (caller frame 8025A010), reads the ARAM register
+0xCC00501A ("MMIO read blocked (non-GPU)"). ARAM needs its layer: bind the runtime's AR / ARQ HLEs or route
+`ARInit` / `ARAlloc` / `ARStartDMA` / `ARQInit` / `ARQPostRequest` (80207514, 80207424, 80209054, 802090C4) to aurora's
+GameCube AR / ARQ (aurora::os, 16 MiB set in AuroraConfig.mem2Size).
 
 ## Next steps
 
-1. OS scheduler globals for GOQEAF: find Reschedule (disable count), RunQueueHint, RunQueueBits and RunQueue[32] in
-   `SelectThread` 801FC7C4 / `__OSReschedule` 801FC9EC / `OSDisableScheduler` and the running / current context
-   pointers the scheduler HLEs use; add `rebind_overrides.tsv` rows. Then the VI globals in `vi.cpp`
-   (`kViInitializedFlagAddr` and the retrace count / callbacks VIWaitForRetrace depends on).
-2. Continue the GX port: display lists (`GXBeginDisplayList` / `GXEndDisplayList` HLEs still use the RVL DL FIFO
+1. ARAM: HLE `ARInit` 80207514, `ARStartDMA` 80207424, `ARQInit` 80209054, `ARQPostRequest` 802090C4 (and `ARAlloc` /
+   `ARGetSize` once found) onto aurora's AR / ARQ, so the game's ARAM transfers land in host memory.
+2. Audio: the AX / AI / DSP globals in `hle/audio/` (`ax_internal.h`, `audio.cpp`, `ax_mix.cpp`, `ax_effects.cpp`) are
+   still MKWii addresses; find out what GOQEAF's sound path is (CRI ADX on AX, or the game's own) before porting them.
+3. Continue the GX port: display lists (`GXBeginDisplayList` / `GXEndDisplayList` HLEs still use the RVL DL FIFO
    globals), then the first presented frame.
-3. Rebind the OS / AX globals the bound HLEs still use as `OPGA_TODO` (`kInterruptHandlerTablePtrAddr` in
-   `os_internal.h`, `kDspInitializedAddr` and neighbours in `ax_internal.h`): find GOQEAF's addresses in
-   `__OSInterruptInit` 801FA2B4 and `__OSInitAudioSystem` 801F67C0, add `rebind_overrides.tsv` rows.
-4. The bound `OSCreateThread` HLE (`os_thread.cpp`) still has `OPGA_TODO` uses at lines 322-323 (MKWii 80347130 /
-   80385AA8): their `Memory::Contains` guard skips them, so it never runs GOQEAF's slow path (`*(0x80364A50) != 0`:
-   SRR1 |= 0x900, the FPU flag at +0x1A2, FPRs filled with -1); it also writes 0 where the game writes 0xFFFFFFFF.
-5. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
+4. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
    resolve the remaining OS / VI / DVD / GX / AX TODO rows (one `opga-recomp` rebind batch per library,
    `rebind_overrides.tsv` rows citing GOQEAF instructions).
-6. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
-7. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
-8. Port the input layer: `hle/input/pad.cpp` routes PADRead to aurora's PAD (aurora::pad), with the keyboard / mouse
+5. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
+6. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
+7. Port the input layer: `hle/input/pad.cpp` routes PADRead to aurora's PAD (aurora::pad), with the keyboard / mouse
    bindings of `input_bindings` mapped to the GameCube controller.
-9. Port saves: CARD HLE onto aurora::card (GCI folder per game under the user data folder).
-10. The launcher (Windows, Linux, macOS) still validates and extracts a Wii disc into `assets/DATA`; teach it the
+8. Port saves: CARD HLE onto aurora::card (GCI folder per game under the user data folder).
+9. The launcher (Windows, Linux, macOS) still validates and extracts a Wii disc into `assets/DATA`; teach it the
    GameCube layout and drop the SYSCONF / NAND steps.
 
 ## Temporary debug edits
@@ -195,13 +202,13 @@ None.
 <!-- metrics:begin (tools/status.mjs) -->
 ```json
 {
-  "measured": "2026-12-12T12:50:06.412Z",
+  "measured": "2026-12-12T13:00:10.642Z",
   "mapStarts": 10963,
-  "mapNamed": 558,
+  "mapNamed": 564,
   "mapSdkNamed": 505,
-  "rebindMappedDistinct": 125,
-  "rebindUnbound": 248,
-  "rebindTodoDistinct": 84,
+  "rebindMappedDistinct": 154,
+  "rebindUnbound": 243,
+  "rebindTodoDistinct": 60,
   "translatedFunctions": 11061,
   "translateOk": true,
   "compileErrors": 0,
@@ -214,7 +221,7 @@ None.
     "M2 reached main",
     "M3 first GXCopyDisp (not yet a presented frame)"
   ],
-  "runFatal": "FATAL: Memory access violation at 0xF03868F8 (+0x4) :: no mapped region :: OPGA_TODO poison = unported MKWii 0x803868F8 (see projects/opga/rebind_report.md)"
+  "runFatal": "FATAL: Memory access violation at 0xF0386608 (+0x4) :: no mapped region :: OPGA_TODO poison = unported MKWii 0x80386608 (see projects/opga/rebind_report.md)"
 }
 ```
 <!-- metrics:end -->

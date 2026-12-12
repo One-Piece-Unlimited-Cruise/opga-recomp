@@ -319,8 +319,8 @@ extern "C" void OSCreateThread_HLE_801a9e84(CpuContext* ctx)
         // Match the original OSCreateThread slow-path initialization that runs
         // once scheduler globals are live. THP worker threads depend on these
         // queue/list blocks being fully zeroed.
-        const uint32_t kSchedulerInitFlagAddr = OPGA_TODO(MKW_GADDR, 80347130);
-        const uint32_t kThreadAttrSourceAddr = OPGA_TODO(MKW_GADDR, 80385AA8);
+        const uint32_t kSchedulerInitFlagAddr = MKW_GADDR(80364A50 /*mkw:80347130*/);
+        const uint32_t kThreadAttrSourceAddr = MKW_GADDR(803F8348 /*mkw:80385AA8*/);
         if (Memory::Contains(kSchedulerInitFlagAddr, 4) &&
             ::Memory::Read32(kSchedulerInitFlagAddr) != 0) {
             uint32_t srr1 = ::Memory::Read32(threadPtr + 0x19Cu);
@@ -336,9 +336,11 @@ extern "C" void OSCreateThread_HLE_801a9e84(CpuContext* ctx)
                 ::Memory::Write32(threadPtr + 0x194u, attr);
             }
 
-            for (uint32_t offset = 0; offset < 0x80u; offset += 4u) {
-                ::Memory::Write32(threadPtr + 0x90u + offset, 0);
-                ::Memory::Write32(threadPtr + 0x1C8u + offset, 0);
+            // GOQEAF OSCreateThread 801FCA1C fills the 32 saved FPRs (+0x90) and PS1 halves (+0x1C8), 0x100 bytes
+            // each, with 0xFFFFFFFF (NaN): four 0x40-byte iterations.
+            for (uint32_t offset = 0; offset < 0x100u; offset += 4u) {
+                ::Memory::Write32(threadPtr + 0x90u + offset, 0xFFFFFFFFu);
+                ::Memory::Write32(threadPtr + 0x1C8u + offset, 0xFFFFFFFFu);
             }
         }
 
