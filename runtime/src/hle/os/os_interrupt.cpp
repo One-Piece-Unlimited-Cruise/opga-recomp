@@ -339,7 +339,7 @@ extern "C" uint32_t __OSUnmaskInterrupts_801a69bc_hle(uint32_t mask)
     return previous;
 }
 
-// EXI: early hardware init touches Hollywood registers (0xCD00xxxx). Provide a no-op stub.
+// EXI: early hardware init touches the EXI registers (0xCC0068xx). Provide a no-op stub.
 extern "C" uint32_t EXIInit_80168fa0()
 {
     RT_LOG(RT_TAG_OS) << "EXIInit_80168fa0 called: skipping MMIO register setup" << std::endl;
@@ -350,7 +350,7 @@ extern "C" uint32_t EXIInit_80168fa0()
 // Interrupt Controller - Mask/Unmask Hardware Interrupts
 // ----------------------------------------------------------------------------
 
-// SetInterruptMask (0x801a66e0): stub for Hollywood interrupt controller MMIO we don't emulate.
+// SetInterruptMask (0x801a66e0): stub for the EXI interrupt-mask MMIO (0xCC0068xx) we don't emulate.
 // Callers loop on this until it returns 0, so always return 0 to break the loop.
 extern "C" uint32_t SetInterruptMask_801a66e0(uint32_t mask, uint32_t enable)
 {
@@ -419,7 +419,7 @@ PPC_NATIVE_OVERRIDE(801FA600 /*mkw:801A693C*/, OS____MaskInterrupts_801a693c, ui
 
 // ----------------------------------------------------------------------------
 // EXISelect / EXIDeselect - HLE Stubs (0x801689d0 / 0x80168b00)
-// Real implementation touches MMIO at 0xCD0068xx; stub returns 1 (success).
+// Real implementation touches the EXI registers at 0xCC0068xx; stub returns 1 (success).
 // ----------------------------------------------------------------------------
 
 extern "C" uint32_t EXISelect_801689d0(uint32_t channel, uint32_t device, uint32_t frequency)
@@ -435,7 +435,7 @@ extern "C" uint32_t EXISelect_801689d0(uint32_t channel, uint32_t device, uint32
 }
 
 // Body for the EXI stubs that take only a channel and report success: the real
-// ops drive Hollywood MMIO we do not emulate, and the callers loop until they
+// ops drive EXI MMIO (0xCC0068xx) we do not emulate, and the callers loop until they
 // see success. Each keeps its own log budget and wording; the registrations
 // stay spelled out below because the translator scans them by text.
 #define EXI_CHANNEL_STUB(name, logLimit, channelLabel)                    \
@@ -473,7 +473,7 @@ PPC_NATIVE_OVERRIDE_VOID(8022DA7C /*mkw:80167E78*/, SetExiInterruptMask_80167e78
 // EXI Transaction Stubs (Imm, Dma, Sync, Unlock)
 // ----------------------------------------------------------------------------
 
-// RVL__EXIImm / EXIImm
+// EXIImm
 // Address: 0x80167f68
 // Behavior: Performs an Immediate transfer (1-4 bytes) over EXI.
 //           Stub: Return 1 (success). If it's a read, we clear the buffer.
@@ -499,7 +499,7 @@ extern "C" uint32_t EXIImm_80167f68(uint32_t channel, uint32_t buffer, uint32_t 
     return 1; // Success
 }
 
-// RVL__EXIDma / EXIDma
+// EXIDma
 // Address: 0x80168288
 // Behavior: Performs a DMA transfer over EXI.
 //           Stub: Return 1 (success).
@@ -512,13 +512,13 @@ extern "C" uint32_t EXIDma_80168288(uint32_t channel, uint32_t buffer, uint32_t 
     return 1; // Success
 }
 
-// RVL__EXISync / EXISync
+// EXISync
 // Address: 0x80168380
 // Behavior: Waits for the current EXI transfer to complete.
 //           Stub: Return 1 (success) immediately.
 EXI_CHANNEL_STUB(EXISync_80168380, 5, "chan=")
 
-// RVL__EXIUnlock / EXIUnlock
+// EXIUnlock
 // Address: 0x80169260
 // Behavior: Unlocks the EXI channel and triggers any pending callbacks.
 //           Stub: Return 1 (success) to bypass internal callback logic that causes the 0x0 crash.

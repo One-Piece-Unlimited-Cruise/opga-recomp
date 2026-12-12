@@ -2,7 +2,6 @@
 #include "hle/gc_di_regs.h"
 #include "hle/gc_pi_regs.h"
 #include "hle/gc_vi_regs.h"
-#include "hle/hollywood_gpio.h"
 
 #include <algorithm>
 #include <array>
@@ -329,7 +328,7 @@ Region& ResolveRegion(uint32_t address, size_t length) {
     if (auto* cpu = TryGetCpuContext()) {
         for (const int reg : {4, 5, 6, 7, 8, 26, 27, 28, 29, 30, 31}) {
             const uint32_t base = cpu->gpr[reg];
-            if (base < 0x80000000u || base >= 0x94000000u)
+            if (base < Memory::kMem1CachedBase || base >= Memory::kMem1CachedEnd)
                 continue;
             const uint32_t start = (base - 0x40u) & ~0xFu;
             RT_LOG(RT_TAG_MEMORY) << "hexdump around r" << reg << "=0x" << std::hex << base << ":" << std::endl;
@@ -387,26 +386,12 @@ Region& ResolveRegion(uint32_t address, size_t length) {
 
 GuestFlat::Backing ClassifyBacking(uint32_t baseAddress) {
     // MEM1: physical (0x00000000), cached (0x80000000), uncached (0xC0000000)
-    if ((baseAddress >= Memory::kMem1PhysicalBase &&
-         baseAddress < Memory::kMem1PhysicalBase + Memory::kMem1Size) ||
-        (baseAddress >= Memory::kMem1CachedBase &&
-         baseAddress < Memory::kMem1CachedBase + Memory::kMem1Size) ||
-        (baseAddress >= Memory::kMem1UncachedBase &&
-         baseAddress < Memory::kMem1UncachedBase + Memory::kMem1Size)) {
+    // All three share one backing store. Anything else (the locked cache, test regions) owns its storage.
+    if ((baseAddress >= Memory::kMem1PhysicalBase && baseAddress < Memory::kMem1PhysicalEnd) ||
+        (baseAddress >= Memory::kMem1CachedBase && baseAddress < Memory::kMem1CachedEnd) ||
+        (baseAddress >= Memory::kMem1UncachedBase && baseAddress < Memory::kMem1UncachedEnd)) {
         return GuestFlat::Backing::Mem1;
     }
-
-    // Retail-sized MEM2 (64 MiB): physical (0x10000000), cached (0x90000000),
-    // uncached (0xD0000000).
-    if ((baseAddress >= Memory::kMem2PhysicalBase &&
-         baseAddress < Memory::kMem2PhysicalEnd) ||
-        (baseAddress >= Memory::kMem2CachedBase &&
-         baseAddress < Memory::kMem2CachedEnd) ||
-        (baseAddress >= Memory::kMem2UncachedBase &&
-         baseAddress < Memory::kMem2UncachedEnd)) {
-        return GuestFlat::Backing::Mem2;
-    }
-
     return GuestFlat::Backing::Owned;
 }
 
@@ -445,7 +430,7 @@ Memory::AccessViolation::AccessViolation(uint32_t address, size_t length, std::s
               << " (+0x" << length << ") :: " << reason;
           if ((address & 0xFF000000u) == 0xF0000000u) {
               // OPGA_TODO poison (guest_abi/guest_region.h): an unported MKWii guest address.
-              oss << " :: OPGA_TODO poison = unported MKWii 0x" << (0x80000000u | (address & 0x00FFFFFFu))
+              oss << " :: OPGA_TODO poison = unported MKW 0x" << (0x80000000u | (address & 0x00FFFFFFu))
                   << " (see projects/opga/rebind_report.md)";
               std::fprintf(stderr, "[opga] FATAL: %s\n", oss.str().c_str());
           }
@@ -456,8 +441,8 @@ Memory::AccessViolation::AccessViolation(uint32_t address, size_t length, std::s
       reason_(reason) {}
 
 Memory::Config Memory::Config::GameCubeDefaults() {
-    // A GameCube has 24 MiB of MEM1 and no MEM2 (its 16 MiB of ARAM is not CPU-addressable; aurora's AR / ARQ own
-    // it). Physical / cached / uncached views of MEM1, then the locked cache, as in WiiDefaults.
+    // A GameCube has 24 MiB of MEM1 and nothing else the CPU can address as RAM (its 16 MiB of ARAM is a DMA device:
+    // hle/opga/ar.cpp on aurora's AR). Physical / cached / uncached views of MEM1, then the locked cache.
     Config config;
     config.regions.push_back(RegionConfig{
         .name = "MEM1_PHYS",
@@ -474,72 +459,22 @@ Memory::Config Memory::Config::GameCubeDefaults() {
         .baseAddress = Memory::kMem1UncachedBase,
         .sizeBytes = Memory::kMem1Size,
     });
+    // The locked cache is really 16 KiB (kLockedCacheSize), but a sub-page mapping can never enter the coarse 1 MiB
+    // bias tables, which would force every locked-cache load/store through the checked fallback. Back a full 1 MiB
+    // page plus the successor page the bias builder needs, so locked-cache access stays on the native path.
+    static_assert(Memory::kLockedCacheSize <= MemoryInline::kPageSize);
     constexpr size_t lcSize = MemoryInline::kPageSize + 4096u;
     config.regions.push_back(RegionConfig{
         .name = "LOCKED_CACHE",
-        .baseAddress = 0xE0000000,
+        .baseAddress = Memory::kLockedCacheBase,
         .sizeBytes = lcSize,
     });
-    return config;
-}
-
-Memory::Config Memory::Config::WiiDefaults() {
-    // Physical / cached / uncached views of MEM1 and MEM2, then the locked cache.
-    Config config;
-
-    config.regions.push_back(RegionConfig{
-        .name = "MEM1_PHYS",
-        .baseAddress = Memory::kMem1PhysicalBase,
-        .sizeBytes = Memory::kMem1Size,
-    });
-
-    config.regions.push_back(RegionConfig{
-        .name = "MEM1",
-        .baseAddress = Memory::kMem1CachedBase,
-        .sizeBytes = Memory::kMem1Size,
-    });
-
-    config.regions.push_back(RegionConfig{
-        .name = "MEM1_UNCACHED",
-        .baseAddress = Memory::kMem1UncachedBase,
-        .sizeBytes = Memory::kMem1Size,
-    });
-
-    config.regions.push_back(RegionConfig{
-        .name = "MEM2_PHYS",
-        .baseAddress = Memory::kMem2PhysicalBase,
-        .sizeBytes = Memory::kMem2Size,
-    });
-
-    config.regions.push_back(RegionConfig{
-        .name = "MEM2",
-        .baseAddress = Memory::kMem2CachedBase,
-        .sizeBytes = Memory::kMem2Size,
-    });
-
-    config.regions.push_back(RegionConfig{
-        .name = "MEM2_UNCACHED",
-        .baseAddress = Memory::kMem2UncachedBase,
-        .sizeBytes = Memory::kMem2Size,
-    });
-
-    // Locked cache (THP decoder fast RAM) is really 16KB at 0xE0000000, but a sub-page mapping can
-    // never enter the coarse 1MiB bias tables, forcing every THP load/store through the checked
-    // fallback (the dominant cost of THP-heavy screens). Back a full 1MiB page plus the successor
-    // page the bias builder needs, so locked-cache access stays on the two-instruction native path.
-    constexpr size_t lcSize = MemoryInline::kPageSize + 4096u;
-    config.regions.push_back(RegionConfig{
-        .name = "LOCKED_CACHE",
-        .baseAddress = 0xE0000000,
-        .sizeBytes = lcSize,
-    });
-
     return config;
 }
 
 void Memory::Init(size_t mem1Size) {
     Config config;
-    config.regions.push_back(RegionConfig{.name = "MEM1", .baseAddress = 0x80000000, .sizeBytes = mem1Size});
+    config.regions.push_back(RegionConfig{.name = "MEM1", .baseAddress = kMem1CachedBase, .sizeBytes = mem1Size});
     Init(config);
 }
 
@@ -631,8 +566,7 @@ uint16_t MemoryInline::Read16Slow(uint32_t addr) {
 
 uint32_t MemoryInline::Read32Slow(uint32_t addr) {
     if (IsMmioAddress(addr)) {
-        if (uint32_t value = 0; HollywoodGpio_Read32(addr, value) || GcDiRegs_Read32(addr, value) ||
-                                       GcPiRegs_Read32(addr, value)) {
+        if (uint32_t value = 0; GcDiRegs_Read32(addr, value) || GcPiRegs_Read32(addr, value)) {
             return value;
         }
         ThrowMmioReadBlocked(addr, sizeof(uint32_t));
@@ -700,7 +634,7 @@ void MemoryInline::Write32Slow(uint32_t addr, uint32_t val) {
         return;
     }
     if (IsMmioAddress(addr)) {
-        if (HollywoodGpio_Write32(addr, val) || GcDiRegs_Write32(addr, val)) {
+        if (GcDiRegs_Write32(addr, val)) {
             return;
         }
         throw Memory::AccessViolation(addr, sizeof(val), "MMIO write blocked (non-GPU)");

@@ -12,27 +12,18 @@
 #include <cstddef>
 #include <cstdint>
 
-// Canonical MEM1/MEM2 physical address for any of the guest's cached, uncached
-// or physical aliases. Lives here rather than in the GX HLE so the tracking
+// Canonical MEM1 physical address for any of the guest's cached, uncached or
+// physical aliases. Lives here rather than in the GX HLE so the tracking
 // table, its notifiers and the GX caches all agree on one address space.
 inline uint32_t CanonicalizeGxMainRamAddress(uint32_t addr) noexcept {
-    if (addr < 0x01800000u) {
+    if (addr < Memory::kMem1PhysicalEnd) {
         return addr;
     }
-    if (addr >= Memory::kMem2PhysicalBase && addr < Memory::kMem2PhysicalEnd) {
-        return addr;
+    if (addr >= Memory::kMem1CachedBase && addr < Memory::kMem1CachedEnd) {
+        return addr - Memory::kMem1CachedBase;
     }
-    if (addr >= 0x80000000u && addr < 0x81800000u) {
-        return addr - 0x80000000u;
-    }
-    if (addr >= Memory::kMem2CachedBase && addr < Memory::kMem2CachedEnd) {
-        return addr - 0x80000000u;
-    }
-    if (addr >= 0xC0000000u && addr < 0xC1800000u) {
-        return addr - 0xC0000000u;
-    }
-    if (addr >= Memory::kMem2UncachedBase && addr < Memory::kMem2UncachedEnd) {
-        return addr - 0xC0000000u;
+    if (addr >= Memory::kMem1UncachedBase && addr < Memory::kMem1UncachedEnd) {
+        return addr - Memory::kMem1UncachedBase;
     }
     return addr;
 }
@@ -43,7 +34,7 @@ namespace GxGuestWrite {
 // cacheable display list or texture spans only a handful of counters. A false
 // bump only costs one re-digest, which is exactly the untracked behaviour.
 inline constexpr uint32_t kGranuleShift = 16; // 64 KiB per granule
-inline constexpr uint64_t kTrackedSpan = static_cast<uint64_t>(Memory::kMem2PhysicalEnd);
+inline constexpr uint64_t kTrackedSpan = static_cast<uint64_t>(Memory::kMem1PhysicalEnd);
 inline constexpr size_t kGranuleCount = static_cast<size_t>(kTrackedSpan >> kGranuleShift);
 
 // Folded value used for "this range is not covered by the granule map", which

@@ -173,7 +173,7 @@ bool AudioBackend::QueueHasCapacityLocked(int incomingBytes) {
     return true;
 }
 
-bool AudioBackend::PushWiiAiSamplesBE16(const uint8_t* data, size_t bytes) {
+bool AudioBackend::PushAiSamplesBE16(const uint8_t* data, size_t bytes) {
     if (!data || bytes == 0) {
         return false;
     }

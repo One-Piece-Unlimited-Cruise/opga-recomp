@@ -66,7 +66,6 @@
 #include "system_bridge.h"
 #include "ppc_runtime.h"
 #include "aurora_events.h"
-#include "wiimote_host.h"
 #include "discord_presence.h"
 #include "fiber_manager.h"
 #include "gx_worker.h"
@@ -826,7 +825,7 @@ void WriteCrashArtifacts(std::string_view reason, std::string_view extraDetails,
     RT_LOG(RT_TAG_RUNTIME) << "Caller LR = 0x" << std::hex << (cpu ? cpu->lr : 0u)
               << std::dec << std::endl;
     if (::OpgaTodo::IsPoison(target)) {
-        std::fprintf(stderr, "[opga] FATAL: call through OPGA_TODO poison 0x%08X = unported MKWii function 0x%08X "
+        std::fprintf(stderr, "[opga] FATAL: call through OPGA_TODO poison 0x%08X = unported upstream (mkwii-reference) function 0x%08X "
                              "(see projects/opga/rebind_report.md)\n",
                      target, 0x80000000u | (target & 0x00FFFFFFu));
     }
@@ -1459,10 +1458,6 @@ int RuntimeMain(int argc, char** argv) {
         }
         const AuroraBackend requestedBackend = auroraConfig.desiredBackend;
 
-        // SDL reads its device hints when the joystick subsystem starts, which
-        // aurora_initialize does.
-        Wiimote::ConfigureSdlHints(RuntimeConfigFile::WiiRemotesEnabled());
-
         const AuroraInfo auroraInfo = aurora_initialize(0, nullptr, &auroraConfig);
         if (auroraInfo.initializationStatus != AURORA_INITIALIZATION_SUCCESS) {
             throw std::runtime_error(auroraInfo.initializationError != nullptr
@@ -1478,14 +1473,12 @@ int RuntimeMain(int argc, char** argv) {
                       << std::endl;
         }
         aurora_set_frame_worker_wait_callback(ServiceGuestTimingDuringAuroraFrameWait);
-        Wiimote::Initialize();
         GxGuestWrite::InstallAuroraHooks();
         UpdateMkwDynamicAspectSurface(auroraInfo.windowSize.native_fb_width,
                                       auroraInfo.windowSize.native_fb_height);
         settings_overlay::InitializeRuntimeSettings();
         RT_LOG(RT_TAG_CONFIG) << "video.widescreen=" << (configWidescreen ? "true" : "false")
                   << " force_aspect=" << (forceAspect ? "true" : "false")
-                  << " SCGetAspectRatio=" << (configWidescreen ? 1 : 0)
                   << " resolutionMultiplier=" << resolutionMultiplier
                   << " window=" << auroraInfo.windowSize.width << "x" << auroraInfo.windowSize.height
                   << " native=" << auroraInfo.windowSize.native_fb_width << "x"
@@ -1524,7 +1517,6 @@ int RuntimeMain(int argc, char** argv) {
         // Shutdown fiber system
         Fiber::GuestFiberManager::Shutdown();
         WindowPlacementPersistence::Flush(true);
-        Wiimote::Shutdown();
         GxWorker::Stop();
         aurora_shutdown();
         DiscordPresence::Shutdown();
@@ -1544,7 +1536,6 @@ int RuntimeMain(int argc, char** argv) {
         SetRuntimeExitCodeImpl(1);
         Fiber::GuestFiberManager::Shutdown();
         WindowPlacementPersistence::Flush(true);
-        Wiimote::Shutdown();
         GxWorker::Stop();
         aurora_shutdown();
         DiscordPresence::Shutdown();
@@ -1558,7 +1549,6 @@ int RuntimeMain(int argc, char** argv) {
         SetRuntimeExitCodeImpl(1);
         Fiber::GuestFiberManager::Shutdown();
         WindowPlacementPersistence::Flush(true);
-        Wiimote::Shutdown();
         GxWorker::Stop();
         aurora_shutdown();
         DiscordPresence::Shutdown();

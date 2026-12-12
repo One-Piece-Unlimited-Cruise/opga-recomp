@@ -1,5 +1,8 @@
 #pragma once
 
+// DSP HLE: the DSP mailbox and task list of the Dolphin SDK's DSP library, with the GameCube AX microcode (ax_gc.cpp)
+// behind it. Every entry point runs on the guest thread; command lists are mixed synchronously at mail time.
+
 #include <cstdint>
 
 struct CpuContext;
@@ -9,7 +12,6 @@ namespace AxDspHle {
 void Init();
 void Stop();
 
-uint32_t CheckInit();
 uint32_t AddTask(uint32_t taskPtr);
 void SendMailToDSP(uint32_t mail);
 uint32_t CheckMailToDSP();
@@ -18,21 +20,7 @@ uint32_t ReadMailFromDSP();
 uint32_t AssertTask(uint32_t taskPtr);
 void ServiceDeferredCallbacks();
 
-// INVARIANT: no guest code may observe mix output before this returns. Called from
-// Audio_HLE_Tick before the AI DMA block reaches the backend and before the AI callback
-// runs __AXOutNewFrame, the two places guest code reads the mix's PB/output/aux data.
-// Cheap when the mix already finished (the normal case).
-void JoinMixWorker();
-
-// True while a deferred mix is queued or still running.
-bool MixWorkerBusy();
-
-// Joins and tears down the mix worker thread. Call before the guest memory map
-// is destroyed or re-created.
-void ShutdownMixWorker();
-
-void SetMixWorkerEnabled(bool enabled);
-
-void InitAram();
+// No-ops kept for callers outside hle/audio (os_reset.cpp, settings_overlay.cpp): there is no mix worker thread, the
+// GameCube AX mix runs on the guest thread inside DSPSendMailToDSP.
 
 }

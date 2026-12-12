@@ -19,10 +19,7 @@
 #define RT_TAG_OS "os"
 #define RT_TAG_GX "gx"
 #define RT_TAG_AUDIO "audio"
-#define RT_TAG_NET "net"
 #define RT_TAG_DVD "dvd"
-#define RT_TAG_NAND "nand"
-#define RT_TAG_RIIVOLUTION "riivolution"
 #define RT_TAG_VI "vi"
 
 // Stream form:  RT_LOG(RT_TAG_OS) << "OSCreateThread failed" << std::endl;

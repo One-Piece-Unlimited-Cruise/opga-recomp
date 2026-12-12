@@ -7,7 +7,6 @@
 #include "music_attenuation.h"
 #include "runtime_config.h"
 #include "runtime_log.h"
-#include "wiimote_host.h"
 
 #include <imgui.h>
 #include <SDL3/SDL_events.h>
@@ -48,12 +47,6 @@ extern "C" void PAD_HLE_SetRumbleEnabled(bool enabled);
 
 extern "C" int g_gxFrameCount;
 
-// Defined in runtime/src/hle/audio/ax_mix.cpp. That header is private to the HLE
-// directory and is not on this target's include path.
-namespace AxDspHle {
-void SetMixWorkerEnabled(bool enabled);
-}
-
 namespace settings_overlay {
 namespace {
 
@@ -74,7 +67,6 @@ const char* GraphicsApiDisplayName() {
 
 bool g_topBarVisible = false;
 bool g_exitPromptOpen = false;
-bool g_restartPromptOpen = false;
 bool g_rumbleEnabled = RuntimeConfigFile::RumbleEnabled(true);
 float g_resolutionScale = RuntimeConfigFile::ResolutionMultiplier(1.0f);
 int g_audioVolumePercent = static_cast<int>(std::lround(RuntimeConfigFile::AudioVolume(1.0f) * 100.0f));
@@ -85,7 +77,6 @@ int g_uiVolumePercent = static_cast<int>(std::lround(RuntimeConfigFile::UiVolume
 int g_voicesVolumePercent = static_cast<int>(std::lround(RuntimeConfigFile::VoicesVolume(1.0f) * 100.0f));
 bool g_audioMuted = RuntimeConfigFile::AudioMuted(false);
 int32_t g_muteHotkey = RuntimeConfigFile::MuteHotkey(SDL_SCANCODE_BACKSLASH);
-bool g_audioMixWorker = RuntimeConfigFile::AudioMixWorkerEnabled(true);
 bool g_attenuateMusicWhenMediaPlays = RuntimeConfigFile::AttenuateMusicWhenMediaPlays(false);
 int g_frameInterpolationMode = [] {
     switch (RuntimeConfigFile::FrameInterpolationFps(0)) {
@@ -176,124 +167,10 @@ void SetTopBarVisible(bool visible) {
     g_topBarVisible = visible;
 }
 
-bool g_wiiRemotesEnabled = RuntimeConfigFile::WiiRemotesEnabled();
-const bool g_wiiRemotesAtLaunch = g_wiiRemotesEnabled;
-bool g_wiiRemotesSaveFailed = false;
-bool g_wiiAutoPair = RuntimeConfigFile::WiiAutoPairEnabled(true);
-bool g_wiiSensorBarAbove = RuntimeConfigFile::WiiSensorBarAbove(false);
-int g_wiiIrSensitivity = RuntimeConfigFile::WiiIrSensitivity(3);
-
-
 constexpr float kControllerMenuWidth = 460.0f;
 
 void PushMenuTextWrap() {
     ImGui::PushTextWrapPos(0.0f);
-}
-
-std::string WiiRemoteLabel(const Wiimote::SlotInfo& info) {
-    std::string label = info.model;
-    if (!info.extension.empty()) {
-        label += " + " + info.extension;
-    }
-    return label;
-}
-
-// Pairing, the console's Wii Remote settings and the driver switch; applies to every remote.
-void DrawWiiRemoteSetup() {
-    if (!ImGui::CollapsingHeader("Wii Remote setup (Bluetooth)")) {
-        return;
-    }
-    ImGui::Indent();
-    PushMenuTextWrap();
-    const std::string notice = Wiimote::PlatformNotice();
-    if (!notice.empty()) {
-        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.25f, 1.0f), "%s", notice.c_str());
-    }
-    const Wiimote::PairingInfo pairing = Wiimote::Pairing();
-    if (pairing.supported) {
-        ImGui::TextUnformatted("Press the red SYNC button (or 1 and 2) on the Wii Remote, like on a Wii.");
-        ImGui::TextDisabled("Paired before? Just press any button on it.");
-    } else if (g_wiiRemotesEnabled) {
-        ImGui::TextUnformatted("Pair the Wii Remote in your system's Bluetooth settings, then press any button on it.");
-    }
-    ImGui::PopTextWrapPos();
-    ImGui::BeginDisabled(!pairing.supported);
-    if (ImGui::Button("Pair a Wii Remote")) {
-        Wiimote::StartPairing();
-    }
-    ImGui::EndDisabled();
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Searches for a minute, like pressing SYNC on the console.");
-    }
-    ImGui::SameLine();
-    if (pairing.searching) {
-        ImGui::TextDisabled("Searching...");
-    } else if (!pairing.status.empty()) {
-        ImGui::TextDisabled("%s", pairing.status.c_str());
-    }
-    if (const size_t waiting = Wiimote::WaitingRemotes(); waiting != 0) {
-        ImGui::TextDisabled("%zu more Wii Remote%s connected; joins when a player leaves.", waiting,
-                            waiting == 1 ? "" : "s");
-    }
-    if (ImGui::Checkbox("Look for Wii Remotes automatically", &g_wiiAutoPair)) {
-        RuntimeConfigFile::SetWiiAutoPairEnabled(g_wiiAutoPair);
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("While no Wii Remote is connected, keep searching for one in pairing mode.\n"
-                          "Searching can briefly disturb Bluetooth headphones.");
-    }
-    ImGui::SetNextItemWidth(160.0f);
-    int sensorBar = g_wiiSensorBarAbove ? 1 : 0;
-    if (ImGui::Combo("Sensor bar", &sensorBar, "Below TV\0Above TV\0")) {
-        g_wiiSensorBarAbove = sensorBar == 1;
-        RuntimeConfigFile::SetWiiSensorBarAbove(g_wiiSensorBarAbove);
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Takes effect the next time the game starts.");
-    }
-    ImGui::SetNextItemWidth(160.0f);
-    if (ImGui::SliderInt("Pointer sensitivity", &g_wiiIrSensitivity, 1, 5, "%d", ImGuiSliderFlags_AlwaysClamp)) {
-        RuntimeConfigFile::SetWiiIrSensitivity(g_wiiIrSensitivity);
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("The sensor bar sensitivity from the Wii settings.\nTakes effect the next time the game starts.");
-    }
-    if (ImGui::Checkbox("Use Wii Remotes", &g_wiiRemotesEnabled)) {
-        g_wiiRemotesSaveFailed = !RuntimeConfigFile::SetWiiRemotesEnabled(g_wiiRemotesEnabled);
-        if (g_wiiRemotesSaveFailed) g_wiiRemotesEnabled = !g_wiiRemotesEnabled;
-        g_restartPromptOpen = g_wiiRemotesEnabled != g_wiiRemotesAtLaunch && !g_wiiRemotesSaveFailed;
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Takes effect after restarting the game. Turn this off to use a Wii U Pro Controller as a gamepad.");
-    }
-    if (g_wiiRemotesSaveFailed) {
-        ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "Could not save this setting to Config.toml.");
-    }
-    if (g_wiiRemotesEnabled != g_wiiRemotesAtLaunch) {
-        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.25f, 1.0f), "Restart the game to apply this change.");
-    }
-    ImGui::Unindent();
-}
-
-// The Wii Remote the game has on this player's channel.
-void DrawWiiRemoteDetails(uint32_t port, const Wiimote::SlotInfo& info) {
-    ImGui::Text("%s", WiiRemoteLabel(info).c_str());
-    if (info.battery >= 0) {
-        ImGui::SameLine();
-        ImGui::TextDisabled("Battery %d/4", info.battery);
-    }
-    PushMenuTextWrap();
-    if (info.asleep) {
-        ImGui::TextUnformatted("Disconnected by the game. Press any button on it to reconnect.");
-    } else if (info.link == Bluetooth::LinkState::Ready) {
-        ImGui::TextUnformatted("The game reads it like a real Wii Remote. Nothing to set up.");
-    } else {
-        ImGui::TextUnformatted("Connecting to the game...");
-    }
-    ImGui::PopTextWrapPos();
-    if (!info.asleep && ImGui::Button("Disconnect")) {
-        Wiimote::Disconnect(port);
-    }
 }
 
 const char* KeyBindingName(int scancode) {
@@ -388,42 +265,38 @@ void DrawKeyBinding(const char* label, int scancode, RebindKind kind, uint16_t t
 
 void DrawRumbleSettings() {
     ImGui::Separator();
-    if (ImGui::Checkbox("Wii Remote vibration", &g_rumbleEnabled)) {
+    if (ImGui::Checkbox("Controller vibration", &g_rumbleEnabled)) {
         PAD_HLE_SetRumbleEnabled(g_rumbleEnabled);
         RuntimeConfigFile::SetRumbleEnabled(g_rumbleEnabled);
     }
     if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Applies to Wii Remotes paired over Bluetooth.");
+        ImGui::SetTooltip("The GameCube controller rumble the game asks for, on gamepads that can vibrate.");
     }
 }
 
-// The game reads one Wii Remote + Nunchuk (the OPUA recomp's hle/opua/wiimote_opua.cpp). Keyboard and mouse and the first SDL
-// gamepad both drive it with a fixed layout, so there is nothing to assign or map per player.
+// The game reads GameCube controllers through PAD (hle/opga/pad.cpp on aurora's PAD layer): SDL gamepads take the
+// four controller ports, and the keyboard also drives port 1 with Dolphin's default layout.
 void DrawControllerSettings() {
     ImGui::Dummy(ImVec2(kControllerMenuWidth, 0.0f));
     PushMenuTextWrap();
-    ImGui::TextUnformatted("The game reads one Wii Remote with a Nunchuk. Keyboard and mouse and the first connected "
-                           "gamepad both drive it; the layout is fixed (see Controls in the README).");
+    ImGui::TextUnformatted("The game reads GameCube controllers. Connected gamepads take ports 1 to 4; the keyboard "
+                           "also drives port 1 (see Controls in the README).");
     ImGui::PopTextWrapPos();
-    int gamepadCount = 0;
-    SDL_JoystickID* gamepads = SDL_GetGamepads(&gamepadCount);
-    if (gamepads != nullptr && gamepadCount > 0) {
-        const char* name = SDL_GetGamepadNameForID(gamepads[0]);
-        ImGui::Text("Gamepad: %s", name != nullptr ? name : "Unknown controller");
-    } else {
-        ImGui::TextDisabled("No gamepad detected. If yours is missing, set it up below.");
-    }
-    SDL_free(gamepads);
-    for (uint32_t port = 0; port < 4; ++port) {
-        if (const Wiimote::SlotInfo remote = Wiimote::Slot(port); remote.attached) {
-            ImGui::Spacing();
-            DrawWiiRemoteDetails(port, remote);
+    bool anyGamepad = false;
+    for (uint32_t port = 0; port < PAD_CHANMAX; ++port) {
+        const char* name = PADGetName(port);
+        if (name == nullptr) {
+            continue;
         }
+        anyGamepad = true;
+        ImGui::Text("Port %u: %s", port + 1, *name != '\0' ? name : "Unknown controller");
+    }
+    if (!anyGamepad) {
+        ImGui::TextDisabled("No gamepad detected. If yours is missing, set it up below.");
     }
 
     ImGui::Spacing();
     controller_mapping_wizard::DrawSetupList();
-    DrawWiiRemoteSetup();
     DrawRumbleSettings();
 }
 
@@ -462,18 +335,6 @@ void DrawAudioSettings() {
     ImGui::SameLine();
     DrawKeyBinding("Mute shortcut", g_muteHotkey, RebindKind::MuteHotkey, 0,
                    std::max(60.0f, labelColumn - ImGui::GetCursorPosX()));
-    ImGui::Separator();
-    if (ImGui::Checkbox("Mix audio on a worker thread", &g_audioMixWorker)) {
-        // Applies immediately: SetMixWorkerEnabled joins any in-flight mix
-        // before switching, so the change never lands mid-frame.
-        AxDspHle::SetMixWorkerEnabled(g_audioMixWorker);
-        RuntimeConfigFile::SetAudioMixWorker(g_audioMixWorker);
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip(
-            "Runs the AX/DSP voice mix off the game thread. Turn this off if you "
-            "suspect an audio problem; the mix then runs inline as it used to.");
-    }
     ImGui::Separator();
     if (ImGui::Checkbox("Mute game music while external media is playing",
                         &g_attenuateMusicWhenMediaPlays)) {
@@ -549,7 +410,7 @@ void DrawGraphicsSettings() {
     const char* currentFrameInterpolationMode =
         kFrameInterpolationModes[static_cast<size_t>(g_frameInterpolationMode)];
     bool frameInterpolationModeChanged = false;
-    if (ImGui::BeginCombo("Race frame interpolation (experimental)", currentFrameInterpolationMode)) {
+    if (ImGui::BeginCombo("Frame interpolation (experimental)", currentFrameInterpolationMode)) {
         for (int mode = 0; mode < static_cast<int>(kFrameInterpolationModes.size()); ++mode) {
             const bool selected = g_frameInterpolationMode == mode;
             if (ImGui::Selectable(kFrameInterpolationModes[static_cast<size_t>(mode)], selected)) {
@@ -783,19 +644,6 @@ void DrawExitPrompt() {
     ImGui::EndPopup();
 }
 
-void DrawRestartPrompt() {
-    constexpr const char* kTitle = "Restart required";
-    if (g_restartPromptOpen && !ImGui::IsPopupOpen(kTitle)) ImGui::OpenPopup(kTitle);
-    if (!ImGui::BeginPopupModal(kTitle, &g_restartPromptOpen, ImGuiWindowFlags_AlwaysAutoResize)) return;
-    ImGui::TextUnformatted(g_wiiRemotesEnabled ? "Wii Remotes will be used after you restart the game."
-                                               : "Wii Remotes will stop being used after you restart the game.");
-    if (ImGui::Button("Exit now", ImVec2(140.0f, 0.0f))) ExitForAuroraWindowClose();
-    ImGui::SameLine();
-    if (ImGui::Button("Restart later", ImVec2(140.0f, 0.0f))) g_restartPromptOpen = false;
-    if (!g_restartPromptOpen) ImGui::CloseCurrentPopup();
-    ImGui::EndPopup();
-}
-
 void DrawTopBar() {
     if (!g_topBarVisible) {
         return;
@@ -855,36 +703,6 @@ void DrawTopBar() {
         // Nest capture under this menu so opening/closing the modal preserves
         // the settings popup and its current port and scroll position.
         DrawRebindPrompt();
-        ImGui::EndMenu();
-    }
-
-    if (ImGui::BeginMenu("Game")) {
-        bool devMenu = RuntimeConfigFile::DevMenuEnabled(true);
-        if (ImGui::Checkbox("Cheats entry in the pause menu", &devMenu)) {
-            RuntimeConfigFile::SetDevMenu(devMenu);
-        }
-        ImGui::TextDisabled("Cheats > General switches (not in the game). Takes effect the next time the pause menu opens.");
-        ImGui::Separator();
-        bool pcArt = RuntimeConfigFile::PcButtonArt(true);
-        if (ImGui::Checkbox("PC button art (keys and mouse in tutorials, prompts, menu help)", &pcArt)) {
-            RuntimeConfigFile::SetPcButtonArt(pcArt);
-        }
-        ImGui::TextDisabled("Applies to pictures the game loads afterwards (the next menu or area).");
-        ImGui::Separator();
-        bool mouseCam = RuntimeConfigFile::MouseCamera(true);
-        if (ImGui::Checkbox("Mouse camera (the mouse turns the field camera)", &mouseCam)) {
-            RuntimeConfigFile::SetMouseCamera(mouseCam);
-        }
-        float mouseSens = RuntimeConfigFile::MouseCameraSensitivity(1.0f);
-        if (ImGui::SliderFloat("Mouse camera sensitivity", &mouseSens, 0.1f, 4.0f, "%.2f")) {
-            RuntimeConfigFile::SetMouseCameraSensitivity(mouseSens);
-        }
-        bool mouseInvert = RuntimeConfigFile::MouseCameraInvertY(false);
-        if (ImGui::Checkbox("Invert the mouse camera's vertical", &mouseInvert)) {
-            RuntimeConfigFile::SetMouseCameraInvertY(mouseInvert);
-        }
-        ImGui::TextDisabled("Captured on the field, freed in menus (hold Alt to free it). Fishing keeps the game's\n"
-                            "own camera.");
         ImGui::EndMenu();
     }
 
@@ -964,7 +782,7 @@ void PersistDisplayModeIfChanged() {
 
 void ApplyInputBlockState() {
     const bool blocked = controller_mapping_wizard::IsActive() || g_rebind.active ||
-                         g_exitPromptOpen || g_restartPromptOpen || g_topBarVisible || StartupScreenVisible();
+                         g_exitPromptOpen || g_topBarVisible || StartupScreenVisible();
     InputBindings::SetInputBlocked(blocked);
 }
 } // namespace
@@ -1021,15 +839,13 @@ void HandleEvents(const AuroraEvent* events) noexcept {
             RuntimeConfigFile::SetAudioMuted(g_audioMuted);
         }
         if (!g_rebind.active && IsToggleKey(ev->sdl, SDL_SCANCODE_ESCAPE)) {
-            if (g_restartPromptOpen) {
-                g_restartPromptOpen = false;
-            } else if (g_exitPromptOpen) {
+            if (g_exitPromptOpen) {
                 g_exitPromptOpen = false;
             } else if (g_topBarVisible) {
                 SetTopBarVisible(false);
             }
-            // OPUA: with nothing open, Esc belongs to the game (pause / back in the keyboard scheme,
-            // the OPUA recomp's hle/opua/wiimote_opua.cpp); the exit prompt stays on the F10 top bar and the window close button.
+            // With nothing open, Esc belongs to the game (keyboard bindings on PAD port 1); the exit prompt stays on
+            // the F10 top bar and the window close button.
             ApplyInputBlockState();
         }
         if (IsMouseActivity(ev->sdl)) {
@@ -1038,8 +854,11 @@ void HandleEvents(const AuroraEvent* events) noexcept {
     }
 }
 
+// Stops any rumble the game left running on the GameCube controller ports before the process ends.
 void ReleaseControllers() noexcept {
-    Wiimote::Shutdown();
+    for (u32 port = 0; port < PAD_CHANMAX; ++port) {
+        PADControlMotor(port, PAD_MOTOR_STOP_HARD);
+    }
 }
 
 void Draw() noexcept {
@@ -1053,7 +872,6 @@ void Draw() noexcept {
     DrawFpsOverlay();
     DrawTopBar();
     DrawExitPrompt();
-    DrawRestartPrompt();
     controller_mapping_wizard::Draw();
     ApplyInputBlockState();
     DrawStartupScreen();

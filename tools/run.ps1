@@ -9,7 +9,7 @@ param(
     [switch] $Shot,          # capture the game window to build/logs/run.png right before the timeout
     [string] $ShotAt = '',   # extra captures at these seconds, e.g. '10,14.5,20' -> build/logs/run_<sec>.png
     [string] $Exe = '',
-    [string] $ConfigExtra = ''   # TOML appended to the generated Config.toml, e.g. "[game]`nmouse_camera = false"
+    [string] $ConfigExtra = ''   # TOML appended to the generated Config.toml, e.g. "[controller]`nrumble = false"
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -27,16 +27,14 @@ $running = Get-Process $exeName -ErrorAction SilentlyContinue
 if ($running) { Write-Error "$exeName is already running (pid $($running.Id -join ',')); another run owns UserData and build/logs"; exit 3 }
 
 $userData = Join-Path $native 'UserData'
-New-Item -ItemType Directory -Force $userData, (Join-Path $userData 'nand') | Out-Null
+New-Item -ItemType Directory -Force $userData | Out-Null
 Set-Content -Encoding ascii (Join-Path $native 'portable.txt') 'One Piece: Grand Recompilation portable root (tools/run.ps1)'
-# No SYSCONF seeding: GOQEAF is a GameCube game with no SC / NAND layer (the Wii SC HLEs were removed in M1).
+# GOQEAF is a GameCube game: the only user state is Config.toml and the memory card (aurora::card makes USA/Card A).
 $dvd = (Join-Path $data 'extract') -replace '\\', '/'
-$nand = (Join-Path $userData 'nand') -replace '\\', '/'
 @"
 # Written by tools/run.ps1
 [paths]
 dvd_root = "$dvd"
-nand_root = "$nand"
 "@ + $(if ($ConfigExtra) { "`n" + $ConfigExtra + "`n" } else { '' }) | Set-Content -Encoding utf8 (Join-Path $userData 'Config.toml')
 
 $logs = Join-Path $root 'build/logs'

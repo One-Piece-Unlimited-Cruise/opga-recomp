@@ -41,25 +41,8 @@ One data file from Dolphin's `Data/Sys` tree is redistributed here under GPL-2.0
 It contains no Nintendo executable code or game assets.
 
 Dolphin was also used extensively as a behavioural reference during development of this project's
-hardware and IOS high-level implementations; the offline WiiConnect24 KD time device
-(`runtime/src/hle/wc24/kd_offline.cpp`) follows Dolphin's `NetKDTimeDevice`.
-
-### Dolphin Emulator Riivolution code - GPL-2.0-or-later
-
-Copyright (c) 2021 Dolphin Emulator Project.
-The runtime's Riivolution patch handling is a port of Dolphin's
-`Source/Core/DiscIO/RiivolutionParser.{h,cpp}` and the external-path resolution rules of
-`Source/Core/DiscIO/RiivolutionPatcher.cpp`, adapted in
-`runtime/include/hle/riivolution_contract.h` and `runtime/src/hle/storage/riivolution.cpp`
-(both marked `SPDX-License-Identifier: GPL-2.0-or-later`).
-Source: <https://github.com/dolphin-emu/dolphin>
-
-### pugixml - MIT
-
-Copyright (c) 2006-2025 Arseny Kapoulkine.
-The Riivolution XML reader uses pugixml 1.15, vendored in
-`runtime/third_party/pugixml` from commit `ee86beb30e4973f5feffe3ce63bfa4fbadf72f38`.
-Source and license: <https://github.com/zeux/pugixml>
+hardware high-level implementations; the GameCube AX microcode HLE (`runtime/src/hle/audio/ax_gc.cpp`) follows
+Dolphin's `AXUCode`.
 
 ### toml11 4.4.0 - MIT
 

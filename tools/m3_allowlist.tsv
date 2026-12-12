@@ -1,0 +1,3 @@
+# M3 gate allowlist: code hits that are legitimate on the GameCube. path<TAB>regex (matched against the code line)<TAB>reason
+runtime/src/main.cpp	auroraConfig\.mem2Size	aurora's AuroraConfig field name; it carries the GameCube ARAM size (16 MiB) for aurora AR / ARQ, not a Wii MEM2 region
+runtime/CMakeLists.txt	AURORA_TARGET_RVL OFF	switches aurora's Wii (RVL) target off, so the GameCube build is the only one

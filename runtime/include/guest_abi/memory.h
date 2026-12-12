@@ -11,20 +11,19 @@ class Memory {
 public:
     using DeferredReadCallback = bool (*)(void* user);
 
+    // GameCube guest memory map: 24 MiB of MEM1 seen through its physical, cached and uncached windows, plus the
+    // locked cache. There is no second RAM bank; the 16 MiB of ARAM is a DMA-only device (hle/opga/ar.cpp).
     static constexpr size_t kMem1Size = 24u * 1024u * 1024u;
-    static constexpr size_t kMem2Size = 64u * 1024u * 1024u;  // retail Wii
     static constexpr uint32_t kMem1PhysicalBase = 0x00000000u;
     static constexpr uint32_t kMem1CachedBase = 0x80000000u;
     static constexpr uint32_t kMem1UncachedBase = 0xC0000000u;
-    static constexpr uint32_t kMem2PhysicalBase = 0x10000000u;
-    static constexpr uint32_t kMem2CachedBase = 0x90000000u;
-    static constexpr uint32_t kMem2UncachedBase = 0xD0000000u;
-    static constexpr uint32_t kMem2PhysicalEnd =
-        kMem2PhysicalBase + static_cast<uint32_t>(kMem2Size);
-    static constexpr uint32_t kMem2CachedEnd =
-        kMem2CachedBase + static_cast<uint32_t>(kMem2Size);
-    static constexpr uint32_t kMem2UncachedEnd =
-        kMem2UncachedBase + static_cast<uint32_t>(kMem2Size);
+    static constexpr uint32_t kMem1PhysicalEnd = kMem1PhysicalBase + static_cast<uint32_t>(kMem1Size);
+    static constexpr uint32_t kMem1CachedEnd = kMem1CachedBase + static_cast<uint32_t>(kMem1Size);
+    static constexpr uint32_t kMem1UncachedEnd = kMem1UncachedBase + static_cast<uint32_t>(kMem1Size);
+    // Locked (L1 data) cache: 16 KiB at 0xE0000000 once LCEnable has run (GOQEAF LCEnable 801F6BA4 zeroes
+    // 0x200 blocks of 32 bytes from 0xE0000000 with dcbz_l).
+    static constexpr uint32_t kLockedCacheBase = 0xE0000000u;
+    static constexpr size_t kLockedCacheSize = 16u * 1024u;
 
     struct RegionConfig {
         std::string name;
@@ -34,8 +33,7 @@ public:
 
     struct Config {
         std::vector<RegionConfig> regions;
-        static Config WiiDefaults();
-        // GameCube: MEM1 (physical / cached / uncached) and the locked cache; no MEM2.
+        // MEM1 (physical / cached / uncached) and the locked cache.
         static Config GameCubeDefaults();
     };
 
@@ -103,7 +101,7 @@ public:
     static void ClearDeferredReads();
 
     // sizeBytes reports the storage actually allocated, which is not always the
-    // configured size (aliased MEM1/MEM2 windows are clamped to what is behind
+    // configured size (aliased MEM1 windows are clamped to what is behind
     // them). Used by the crash dump.
     static std::vector<RegionConfig> DescribeRegions();
 };

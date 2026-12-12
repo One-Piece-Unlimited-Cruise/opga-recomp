@@ -12,17 +12,16 @@ namespace GxGuestWrite {
 namespace {
 
 // Aurora holds host pointers into guest RAM (GXTexObj::data, GXTlutObj::data,
-// EFB copy destinations) and has no guest-address concept. Both MEM1 and MEM2
-// are one contiguous host mapping each - every guest alias of a physical byte
-// resolves to the same host address - so a single base per bank inverts the
-// translation exactly.
+// EFB copy destinations) and has no guest-address concept. MEM1 is one
+// contiguous host mapping - every guest alias of a physical byte resolves to
+// the same host address - so a single base inverts the translation exactly.
 struct GuestRamAlias {
     const void* hostBase = nullptr;
     uint64_t size = 0;
     uint32_t guestBase = 0;
 };
 
-std::array<GuestRamAlias, 2> g_aliases{};
+std::array<GuestRamAlias, 1> g_aliases{};
 
 bool HostToGuest(const void* hostPtr, size_t size, uint32_t& outAddr) noexcept {
     for (const auto& alias : g_aliases) {
@@ -55,7 +54,6 @@ void GuestWriteNotifyHook(const void* hostPtr, size_t size) noexcept {
 
 GuestRamAlias ResolveAlias(uint32_t guestBase, size_t size) noexcept {
     try {
-        // A GameCube has no MEM2: skip banks that are not mapped instead of faulting on them.
         if (!Memory::Contains(guestBase, 1)) return {};
         if (const void* host = Memory::GetPointer(guestBase, 1)) {
             return {host, static_cast<uint64_t>(size), guestBase};
@@ -69,8 +67,6 @@ GuestRamAlias ResolveAlias(uint32_t guestBase, size_t size) noexcept {
 
 void InstallAuroraHooks() {
     g_aliases[0] = ResolveAlias(Memory::kMem1CachedBase, Memory::kMem1Size);
-    g_aliases[1] = ResolveAlias(Memory::kMem2CachedBase, Memory::kMem2Size);
-    // A GameCube has no MEM2: its alias stays empty and HostRangeToGuest never matches it.
     if (g_aliases[0].hostBase == nullptr) {
         // Without MEM1 a host pointer cannot be classified, so leaving the
         // hooks uninstalled is the only safe answer: aurora then digests every

@@ -98,15 +98,6 @@ set(MKW_NATIVE_PREBUILT_EXPORT_DIR "" CACHE PATH
 option(MKW_USE_PREBUILT_RUNTIME
     "Link the native prebuilt package's runtime archive when it matches this workspace" ON)
 
-# Riivolution XML is parsed with pugixml, matching the parser used by Dolphin.
-# The four upstream files from v1.15 (ee86beb30e4973f5feffe3ce63bfa4fbadf72f38)
-# are vendored so builds remain usable with FETCHCONTENT_FULLY_DISCONNECTED.
-add_library(opga_pugixml STATIC third_party/pugixml/pugixml.cpp)
-add_library(opga::pugixml ALIAS opga_pugixml)
-target_include_directories(opga_pugixml PUBLIC third_party/pugixml)
-target_compile_features(opga_pugixml PUBLIC cxx_std_17)
-set_target_properties(opga_pugixml PROPERTIES UNITY_BUILD OFF)
-
 # Runtime configuration is real TOML, parsed by toml11 rather than a project-
 # specific line parser. Keep it header-only and vendored so disconnected release
 # builds have exactly the same parser as developer builds.
@@ -354,7 +345,7 @@ else()
         target_compile_definitions(opga_macos_native_compile PRIVATE SDL_MAIN_HANDLED TARGET_PC)
         target_link_libraries(opga_macos_native_compile PRIVATE
             ${MKW_AURORA_LINK_TARGETS}
-            opga::pugixml opga::toml11)
+            opga::toml11)
         if(MKW_PLATFORM_MACOS_X86_64)
             target_link_libraries(opga_macos_native_compile PRIVATE opga::libco)
             target_compile_options(opga_macos_native_compile PRIVATE

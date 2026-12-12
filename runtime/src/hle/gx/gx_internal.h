@@ -63,7 +63,7 @@ bool is_offscreen() noexcept;
 // zOffset / zScale +0x50C / +0x510, inDispList / dlSaveContext / abtWaitPECopy +0x5A8..+0x5AA, +0x594 / +0x598;
 // RVL +0x170, +0x174, +0x254, +0x55C / +0x560, +0x5F8..+0x5FA, +0x5E4 / +0x5E8). Write RVL offsets through this.
 constexpr uint32_t kGXDataSize = 0x5B0u;
-constexpr uint32_t GxDataOffset(uint32_t rvlOffset) { return rvlOffset < 0x80u ? rvlOffset : rvlOffset - 0x50u; }
+constexpr uint32_t GxDataOffset(uint32_t upstreamOffset) { return upstreamOffset < 0x80u ? upstreamOffset : upstreamOffset - 0x50u; }
 static_assert(GxDataOffset(0x5FCu) == 0x5ACu && GxDataOffset(0x108u) == 0xB8u && GxDataOffset(0x7Cu) == 0x7Cu);
 const uint32_t kGXDataPtrAddr = MKW_GADDR(803FD698 /*mkw:803886C8*/);
 // The RVL GXBeginDisplayList's static display-list FIFO object (MKWii 0x80344090: base, write pointer +0x14, count
@@ -336,8 +336,10 @@ static inline bool IsMatrixIndexAttr(GXAttr attr) noexcept {
 }
 
 static inline uint32_t DecodeCpArrayBaseGuestAddress(uint32_t value) noexcept {
-    constexpr uint32_t kWiiCpPhysicalAddressMask = 0x1fffffffu;
-    const uint32_t physical = value & kWiiCpPhysicalAddressMask;
+    // The CP array base register holds a physical address; dropping the segment bits of a cached / uncached
+    // pointer leaves MEM1's physical address.
+    constexpr uint32_t kCpPhysicalAddressMask = 0x1fffffffu;
+    const uint32_t physical = value & kCpPhysicalAddressMask;
     if (physical == 0) {
         return 0;
     }

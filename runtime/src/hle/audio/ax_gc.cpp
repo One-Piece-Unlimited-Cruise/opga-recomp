@@ -29,6 +29,92 @@ constexpr uint32_t kSamplesPerFrame = kSamplesPerMs * kMsPerFrame;  // 160
 constexpr uint32_t kCmdListWords = 512;
 constexpr uint32_t kOldUCode = 0x4e8a8b21u;
 
+// The microcode's mix routing after ConvertMixerControl (Dolphin's AXMixControl, without the AUX C bus).
+enum AXMixControl : uint32_t {
+    MIX_MAIN_L = 0x000001,
+    MIX_MAIN_L_RAMP = 0x000002,
+    MIX_MAIN_R = 0x000004,
+    MIX_MAIN_R_RAMP = 0x000008,
+    MIX_MAIN_S = 0x000010,
+    MIX_MAIN_S_RAMP = 0x000020,
+    MIX_AUXA_L = 0x000040,
+    MIX_AUXA_L_RAMP = 0x000080,
+    MIX_AUXA_R = 0x000100,
+    MIX_AUXA_R_RAMP = 0x000200,
+    MIX_AUXA_S = 0x000400,
+    MIX_AUXA_S_RAMP = 0x000800,
+    MIX_AUXB_L = 0x001000,
+    MIX_AUXB_L_RAMP = 0x002000,
+    MIX_AUXB_R = 0x004000,
+    MIX_AUXB_R_RAMP = 0x008000,
+    MIX_AUXB_S = 0x010000,
+    MIX_AUXB_S_RAMP = 0x020000,
+};
+
+struct VolumeData {
+    uint16_t volume;
+    uint16_t volume_delta;
+};
+
+struct PBInitialTimeDelay {
+    uint16_t on;
+    uint16_t addrMemHigh;
+    uint16_t addrMemLow;
+    uint16_t offsetLeft;
+    uint16_t offsetRight;
+    uint16_t targetLeft;
+    uint16_t targetRight;
+};
+
+struct PBUpdate {
+    uint16_t pb_offset;
+    uint16_t new_value;
+};
+
+struct PBVolumeEnvelope {
+    int16_t cur_volume;
+    int16_t cur_volume_delta;
+};
+
+struct PBAudioAddr {
+    uint16_t looping;
+    uint16_t sample_format;
+    uint16_t loop_addr_hi;
+    uint16_t loop_addr_lo;
+    uint16_t end_addr_hi;
+    uint16_t end_addr_lo;
+    uint16_t cur_addr_hi;
+    uint16_t cur_addr_lo;
+};
+
+struct PBADPCMInfo {
+    int16_t coefs[16];
+    uint16_t gain;
+    uint16_t pred_scale;
+    int16_t yn1;
+    int16_t yn2;
+};
+
+struct PBSampleRateConverter {
+    uint16_t ratio_hi;
+    uint16_t ratio_lo;
+    uint16_t cur_addr_frac;
+    int16_t last_samples[4];
+};
+
+struct PBADPCMLoopInfo {
+    uint16_t pred_scale;
+    uint16_t yn1;
+    uint16_t yn2;
+};
+
+struct PBLowPassFilter {
+    uint16_t on;
+    int16_t yn1;
+    uint16_t a0;
+    int16_t b0;
+};
+
 struct PBMixerGC {
     VolumeData main_left, main_right;
     VolumeData auxA_left, auxA_right;
@@ -85,7 +171,214 @@ static_assert(offsetof(AXPBGC, audio_addr) == 110, "AXPBGC.audio_addr");
 static_assert(offsetof(AXPBGC, lpf) == 186, "AXPBGC.lpf");
 static_assert(offsetof(AXPBGC, loop_counter) == 194, "AXPBGC.loop_counter");
 
-using GcAccelerator = AcceleratorT<AXPBGC>;
+// ARAM as the DSP accelerator sees it: aurora's host buffer (hle/opga/ar.cpp), attached while the GameCube AX
+// microcode is the configured task (GcAxAttachAram). Null reads as silence.
+const uint8_t* g_accelAram = nullptr;
+uint32_t g_accelAramSize = 0;
+
+uint8_t ReadAram8(uint32_t addr) {
+    // Wraps like Dolphin's ARAM mask (ARAM is a power-of-two 16 MiB).
+    return g_accelAram != nullptr && g_accelAramSize != 0 ? g_accelAram[addr & (g_accelAramSize - 1u)] : 0;
+}
+
+// DSPHLE's ResampleAudio: polyphase with the DROM coefficient bank, else linear, else 1:1.
+template <typename Reader>
+inline uint32_t AxResampleAudio(Reader&& readSample, int16_t* out, uint32_t count, int16_t* lastSamples,
+                                uint32_t pos, uint32_t ratio, uint16_t srcType, const int16_t* coeffs = nullptr) {
+    if (coeffs && srcType == 0) {
+        std::array<int16_t, 4> temp{};
+        std::memcpy(temp.data(), lastSamples, sizeof(int16_t) * 4);
+        uint32_t idx = 4;
+        uint32_t readSamples = 0;
+        for (uint32_t i = 0; i < count; ++i) {
+            pos += ratio;
+            while (pos >= 0x10000u) {
+                temp[idx++ & 3] = readSample(readSamples++);
+                pos -= 0x10000u;
+            }
+
+            const uint16_t fracIndex = static_cast<uint16_t>(((pos & 0xffffu) >> 9) << 2);
+            const int16_t* c = coeffs + fracIndex;
+            const int64_t t0 = temp[idx++ & 3];
+            const int64_t t1 = temp[idx++ & 3];
+            const int64_t t2 = temp[idx++ & 3];
+            const int64_t t3 = temp[idx++ & 3];
+            out[i] = ClampS16((t0 * c[0] + t1 * c[1] + t2 * c[2] + t3 * c[3]) >> 15);
+        }
+        lastSamples[3] = temp[--idx & 3];
+        lastSamples[2] = temp[--idx & 3];
+        lastSamples[1] = temp[--idx & 3];
+        lastSamples[0] = temp[--idx & 3];
+        return pos & 0xffffu;
+    }
+
+    // SRCTYPE_POLYPHASE (0) without a table and SRCTYPE_LINEAR (1) both degrade to
+    // LINEAR; anything else (SRCTYPE_NEAREST or undefined) reads the accelerator 1:1
+    // and ignores the ratio, matching DSPHLE's ResampleAudio branch order.
+    if (srcType != 0 && srcType != 1) {
+        for (uint32_t i = 0; i < count; ++i) {
+            out[i] = readSample(i);
+        }
+        if (count >= 4) {
+            std::memcpy(lastSamples, out + count - 4, sizeof(int16_t) * 4);
+        }
+        return pos;
+    }
+
+    std::array<int16_t, 4> temp{};
+    std::memcpy(temp.data(), lastSamples, sizeof(int16_t) * 4);
+    uint32_t idx = 4;
+    uint32_t readSamples = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        pos += ratio;
+        while (pos >= 0x10000u) {
+            temp[idx++ & 3] = readSample(readSamples++);
+            pos -= 0x10000u;
+        }
+        const uint16_t frac = pos & 0xffffu;
+        if (frac == 0) {
+            out[i] = temp[idx++ & 3];
+            idx += 3;
+        } else {
+            const int32_t s0 = temp[idx++ & 3];
+            const int32_t s1 = temp[idx++ & 3];
+            idx += 2;
+            out[i] = static_cast<int16_t>((s0 * static_cast<uint16_t>(-frac) + s1 * frac) >> 16);
+        }
+    }
+    lastSamples[3] = temp[--idx & 3];
+    lastSamples[2] = temp[--idx & 3];
+    lastSamples[1] = temp[--idx & 3];
+    lastSamples[0] = temp[--idx & 3];
+    return pos & 0xffffu;
+}
+
+// The DSP accelerator over one parameter block: decodes ADPCM / PCM8 / PCM16 from ARAM and handles loop and end.
+class Accelerator {
+public:
+    void Setup(AXPBGC* pb) {
+        m_pb = pb;
+        m_start = Hilo(pb->audio_addr.loop_addr_hi, pb->audio_addr.loop_addr_lo) & 0x3fffffffu;
+        m_end = Hilo(pb->audio_addr.end_addr_hi, pb->audio_addr.end_addr_lo) & 0x3fffffffu;
+        m_current = Hilo(pb->audio_addr.cur_addr_hi, pb->audio_addr.cur_addr_lo) & 0xbfffffffu;
+        m_format = pb->audio_addr.sample_format;
+        m_gain = static_cast<int16_t>(pb->adpcm.gain);
+        m_pred_scale = pb->adpcm.pred_scale & 0x7f;
+        m_yn1 = pb->adpcm.yn1;
+        m_yn2 = pb->adpcm.yn2;
+        m_reads_stopped = false;
+    }
+
+    int16_t ReadSample() {
+        if (!m_pb || m_reads_stopped) {
+            return 0;
+        }
+
+        uint16_t raw = CurrentRawSample();
+        uint16_t decode = (m_format >> 2) & 3u;
+        int16_t value = 0;
+        uint8_t step = 2;
+
+        if (decode == 0) {
+            raw &= 0xf;
+            int32_t nibble = raw >= 8 ? static_cast<int32_t>(raw) - 16 : static_cast<int32_t>(raw);
+            const int coef_idx = (m_pred_scale >> 4) & 0x7;
+            const int32_t coef1 = m_pb->adpcm.coefs[coef_idx * 2 + 0];
+            const int32_t coef2 = m_pb->adpcm.coefs[coef_idx * 2 + 1];
+            const int32_t scale = 1 << (m_pred_scale & 0xf);
+            const int32_t decoded = scale * nibble + ((0x400 + coef1 * m_yn1 + coef2 * m_yn2) >> 11);
+            value = ClampAdpcmS16(decoded);
+            m_yn2 = m_yn1;
+            m_yn1 = value;
+            ++m_current;
+            if ((m_end & 0xf) == 0 && m_current == m_end) {
+                m_current = m_start + 1;
+            } else if ((m_end & 0xf) == 1 && m_current == m_end - 1) {
+                m_current = m_start;
+            } else if ((m_current & 15) == 0) {
+                m_pred_scale = ReadAram8((m_current & ~15u) >> 1) & 0x7f;
+                m_current += 2;
+                step += 2;
+            }
+        } else {
+            int16_t pcm = static_cast<int16_t>(raw);
+            const uint16_t gain_scale = (m_format >> 4) & 3u;
+            uint8_t gain_shift = gain_scale == 1 ? 0 : (gain_scale == 2 ? 16 : 11);
+            const int coef_idx = (m_pred_scale >> 4) & 0x7;
+            const int32_t coef1 = m_pb->adpcm.coefs[coef_idx * 2 + 0];
+            const int32_t coef2 = m_pb->adpcm.coefs[coef_idx * 2 + 1];
+            value = static_cast<int16_t>(((static_cast<int32_t>(m_gain) * pcm) >> gain_shift) +
+                                         ((coef1 * m_yn1) >> gain_shift) +
+                                         ((coef2 * m_yn2) >> gain_shift));
+            m_yn2 = m_yn1;
+            m_yn1 = value;
+            if (decode != 1) {
+                ++m_current;
+            }
+        }
+
+        if (m_current == m_end + step - 1) {
+            m_current = m_start;
+            m_reads_stopped = true;
+            if (m_pb->audio_addr.looping) {
+                m_pred_scale = m_pb->adpcm_loop_info.pred_scale & 0x7f;
+                if (m_pb->is_stream != 1) {
+                    m_yn1 = static_cast<int16_t>(m_pb->adpcm_loop_info.yn1);
+                    SetYn2(static_cast<int16_t>(m_pb->adpcm_loop_info.yn2));
+                } else {
+                    SetYn2(m_yn2);
+                    // GameCube AX counts the loops of a stream voice.
+                    ++m_pb->loop_counter;
+                }
+            } else {
+                m_pb->running = 0;
+            }
+        }
+
+        // Mirrors DSPAccelerator::SetCurrentAddress's CURRENT_ADDRESS_MASK: keep only the
+        // 30-bit ARAM address plus the 0x80000000 write flag.
+        m_current &= 0xbfffffffu;
+
+        m_pb->audio_addr.cur_addr_hi = static_cast<uint16_t>(m_current >> 16);
+        m_pb->audio_addr.cur_addr_lo = static_cast<uint16_t>(m_current);
+        m_pb->adpcm.yn1 = m_yn1;
+        m_pb->adpcm.yn2 = m_yn2;
+        m_pb->adpcm.pred_scale = m_pred_scale;
+        return value;
+    }
+
+private:
+    void SetYn2(int16_t yn2) {
+        m_yn2 = yn2;
+        m_reads_stopped = false;
+    }
+
+    uint16_t CurrentRawSample() const {
+        const uint16_t size = m_format & 3u;
+        if (size == 0) {
+            uint8_t byte = ReadAram8(m_current >> 1);
+            return (m_current & 1) ? (byte & 0xf) : (byte >> 4);
+        }
+        if (size == 1) {
+            return ReadAram8(m_current);
+        }
+        if (size == 2) {
+            return static_cast<uint16_t>((ReadAram8(m_current * 2) << 8) | ReadAram8(m_current * 2 + 1));
+        }
+        return 0;
+    }
+
+    AXPBGC* m_pb = nullptr;
+    uint32_t m_start = 0;
+    uint32_t m_end = 0;
+    uint32_t m_current = 0;
+    uint16_t m_format = 0;
+    int16_t m_gain = 0;
+    int16_t m_yn1 = 0;
+    int16_t m_yn2 = 0;
+    uint16_t m_pred_scale = 0;
+    bool m_reads_stopped = false;
+};
 
 bool HasLpf(uint32_t crc) {
     return crc != kOldUCode;
@@ -284,7 +577,7 @@ void ProcessVoice(AXPBGC& pb, std::array<int*, kBusCount>& buffers, uint32_t cou
     if (pb.running != 1) return;
     ++S().voiceMs;
 
-    GcAccelerator accel;
+    Accelerator accel;
     accel.Setup(&pb);
     std::array<int16_t, kSamplesPerMs> samples{};
     pb.src.cur_addr_frac = static_cast<uint16_t>(AxResampleAudio(
@@ -553,14 +846,14 @@ bool IsGameCubeAxUCode(uint32_t crc) {
 
 void GcAxAttachAram(bool attach) {
     if (!attach) {
-        g_gcAramHost.store(nullptr, std::memory_order_relaxed);
-        g_gcAramSize.store(0, std::memory_order_relaxed);
+        g_accelAram = nullptr;
+        g_accelAramSize = 0;
         return;
     }
     uint32_t size = 0;
     uint8_t* host = OPGA_AramHost(&size);
-    g_gcAramSize.store(host ? size : 0, std::memory_order_relaxed);
-    g_gcAramHost.store(host, std::memory_order_relaxed);
+    g_accelAramSize = host ? size : 0;
+    g_accelAram = host;
     RT_LOGF(RT_TAG_AUDIO, "AX(GC): accelerator reads ARAM (%u MiB)\n", size >> 20);
 }
 

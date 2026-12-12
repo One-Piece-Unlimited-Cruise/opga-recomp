@@ -29,11 +29,9 @@ const uint32_t kAICallbackBusyAddr = MKW_GADDR(803F8A3C /*mkw:8038644C*/);
 const uint32_t kAICallbackStackSwitchAddr = MKW_GADDR(803F8A30 /*mkw:8038647C*/);
 const uint32_t kAIDmaCallbackAddr = MKW_GADDR(803F8A2C /*mkw:80386480*/);
 
-// Max completed 3 ms DMA blocks delivered per tick. Draining several at once catches up
+// Max completed DMA blocks delivered per tick. Draining several at once catches up
 // backlog from a long frame without letting a large stall spiral into an unbounded loop.
 constexpr int kMaxBlocksPerTick = 4;
-// Backlog (in blocks) tolerated before a catch-up block waits on an in-flight mix.
-constexpr double kMaxDeferredBlocks = 2.0;
 
 struct AIDmaState {
     std::mutex mutex;
@@ -86,7 +84,7 @@ bool PushAudioBlock(uint32_t startAddr, uint32_t length) {
     }
 
     if (src) {
-        return AudioBackend::Instance().PushWiiAiSamplesBE16(src, bytes);
+        return AudioBackend::Instance().PushAiSamplesBE16(src, bytes);
     }
 
     const uint32_t sampleCount = bytes / kBytesPerSample;
@@ -102,8 +100,8 @@ bool PushAudioBlock(uint32_t startAddr, uint32_t length) {
     } catch (const Memory::AccessViolation&) {
         return false;
     }
-    // Memory::Read16 has converted endianness, but the Wii AI frame order is
-    // still right, left. Convert it to the host's left, right convention.
+    // Memory::Read16 has converted endianness, but the AI frame order (as the AX
+    // microcode's OUTPUT writes it) is still right, left. Convert it to the host's left, right convention.
     for (uint32_t i = 0; i + 1 < sampleCount; i += 2) {
         std::swap(samples[i], samples[i + 1]);
     }
@@ -130,7 +128,6 @@ static void AIClockInitBackend()
 extern "C" void OSInitAudioSystem_801A1358()
 {
     AIClockInitBackend();
-    AxDspHle::InitAram();
     AxDspHle::Init();
     if (!EnsureAudioBackend(kDefaultSampleRate)) {
         ReportAudioProblem("__OSInitAudioSystem", "audio backend init failed");
@@ -155,8 +152,6 @@ PPC_NATIVE_OVERRIDE_VOID(801F697C /*mkw:801A1520*/, OSStopAudioSystem_801A1520, 
 
 
 
-// Do NOT stub Audio__Manager__Init_80717150 / Audio__Manager__InitSelf_8071724c: they must
-// run translated to init AudioHandleHolder::sInstance, or createSceneSoundManager NULL-vtable crashes.
 
 
 extern "C" void AIInit_801240b0(uint32_t callback_stack_switch)
@@ -271,14 +266,6 @@ extern "C" void AIStartDMA_80124048()
 
 PPC_NATIVE_OVERRIDE_VOID(80206BA4 /*mkw:80124048*/, AIStartDMA_80124048, (), ());
 
-// AIStopDMA counterpart (MKWii never stops AI DMA, so upstream has no binding; OPUA's registration is in
-// the OPUA recomp's hle/opua/sound_opua.cpp): stop delivering DMA blocks and their callbacks.
-extern "C" void Audio_HLE_StopDma()
-{
-    std::lock_guard<std::mutex> lock(g_ai.mutex);
-    g_ai.enabled = false;
-}
-
 extern "C" uint32_t AIGetDSPSampleRate_8012409c()
 {
     std::lock_guard<std::mutex> lock(g_ai.mutex);
@@ -369,26 +356,19 @@ void Audio_HLE_Tick(CpuContext* ctx, uint32_t deltaMicros)
 
     int blocksCompleted = 0;
     while (true) {
-        // A block due while the previous mix is still running would block on it; leave it for the
-        // next service point unless the backlog is getting long.
-        const bool deferWhileMixing = AxDspHle::MixWorkerBusy();
         // Claim the block in one critical section; sample-then-consume separately gains
         // nothing since the callback below (the only reentrancy point) runs mutex-released.
         {
             std::lock_guard<std::mutex> lock(g_ai.mutex);
-            if (g_ai.accumulatorSeconds < blockDuration ||
-                (deferWhileMixing && g_ai.accumulatorSeconds < blockDuration * kMaxDeferredBlocks)) {
+            if (g_ai.accumulatorSeconds < blockDuration) {
                 break;
             }
             g_ai.accumulatorSeconds -= blockDuration;
             g_ai.bytesLeft = 0;
         }
 
-        // Everything below reads what the AX mix wrote (PushAudioBlock) or runs guest code
-        // that reads its PB write-back and aux buffers (__AXOutNewFrame via the AI DMA
-        // callback), so the mix worker must finish first; the join also publishes its
-        // aux-out shadow.
-        AxDspHle::JoinMixWorker();
+        // The AX mix that filled this block already ran, synchronously, inside the
+        // DSPSendMailToDSP that delivered its command list (ax_mix.cpp / ax_gc.cpp).
 
         if (!EnsureAudioBackend(sampleRate)) {
             std::lock_guard<std::mutex> lock(g_ai.mutex);

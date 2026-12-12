@@ -3,6 +3,7 @@
 #include "isa/big_endian.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
@@ -17,20 +18,30 @@
 #include <utility>
 #include <vector>
 
+// GameCube disc model for the DVD HLE (hle/storage/dvd.cpp). Pure functions only, so host tests
+// (runtime/tests/dvd_gamecube_tests.cpp) can check them against a synthetic disc.
+//
+// Every disc offset here is a byte offset. GameCube FST file entries carry byte offsets (GOQEAF sys/fst.bin:
+// eventeng.afs at 0x107C4DD8, opening.bnr at 0x570566A0 + 0x1960 = 0x57058000, the end of the disc). GOQEAF's DVDOpen
+// (801FF3FC) copies the entry word unchanged into DVDFileInfo.startAddr (+0x30; lwz at 801FF484, stw at 801FF490),
+// DVDReadAsyncPrio (801FF860) and DVDReadPrio (801FF950) add the byte offset to it (add r6,r0,r29 at 801FF900) and pass
+// the sum to DVDReadAbsAsyncPrio (802018A4), and DVDLowRead's command issue (801FE668) writes offset >> 2 into
+// DICMDBUF1, so its offset argument is in bytes too. The drive's word addressing stays inside the DI registers.
+
 namespace DvdFstContract {
 
 struct RegisteredFile {
     std::filesystem::path hostPath;
     std::string dvdPath;
     uint32_t size = 0;
-    uint32_t discOffsetWords = 0;
+    uint32_t discOffset = 0;  // byte offset on the disc
 };
 
 struct IndexedEntry {
     std::filesystem::path hostPath;
     std::string dvdPath;
     uint32_t size = 0;
-    uint32_t discOffsetWords = 0;
+    uint32_t discOffset = 0;  // byte offset on the disc
     uint32_t parentIndex = 0;
     uint32_t subtreeEnd = 0;
     bool isDirectory = false;
@@ -45,6 +56,13 @@ struct Image {
 struct GuestPlacement {
     uint32_t address = 0;
     uint32_t reservedArenaHi = 0;
+};
+
+// One file entry of an FST read from the disc (sys/fst.bin).
+struct FstFile {
+    std::string dvdPath;   // "/movie/oga2op.sfd"
+    uint32_t discOffset = 0;  // byte offset
+    uint32_t size = 0;
 };
 
 inline std::string CanonicalizePath(const std::string& input) {
@@ -94,6 +112,57 @@ inline std::string NormalizeLookupPath(const std::string& input) {
         return static_cast<char>(std::tolower(ch));
     });
     return path;
+}
+
+// Parse a GameCube FST: 12-byte entries (type << 24 | name offset, offset or parent, size or next index) followed by
+// the name table. Returns the file entries with their byte offsets; an FST that does not parse gives an empty list.
+inline std::vector<FstFile> ParseFst(const std::vector<uint8_t>& data) {
+    std::vector<FstFile> files;
+    if (data.size() < 12) {
+        return files;
+    }
+    const uint32_t entryCount = BigEndian::Read32(&data[8]);
+    if (entryCount == 0 || entryCount > 0x10000) {
+        return files;
+    }
+    const size_t stringBase = static_cast<size_t>(entryCount) * 12;
+    if (stringBase >= data.size()) {
+        return files;
+    }
+
+    struct DirFrame {
+        uint32_t endIndex;
+        std::string path;
+    };
+    std::vector<DirFrame> stack;
+    stack.push_back({entryCount, std::string()});
+
+    for (uint32_t i = 1; i < entryCount; ++i) {
+        while (!stack.empty() && i >= stack.back().endIndex) {
+            stack.pop_back();
+        }
+        if (stack.empty()) {
+            break;
+        }
+
+        const size_t entryOff = static_cast<size_t>(i) * 12;
+        const uint32_t nameWord = BigEndian::Read32(&data[entryOff]);
+        const uint32_t nameOffset = nameWord & 0x00FFFFFFu;
+        if (stringBase + nameOffset >= data.size()) {
+            break;
+        }
+        const auto nameBegin = data.begin() + static_cast<std::ptrdiff_t>(stringBase + nameOffset);
+        const auto nameEnd = std::find(nameBegin, data.end(), uint8_t{0});
+        const std::string name(nameBegin, nameEnd);
+        const std::string path = stack.back().path + "/" + name;
+
+        if ((nameWord >> 24) != 0) {
+            stack.push_back({BigEndian::Read32(&data[entryOff + 8]), path});
+            continue;
+        }
+        files.push_back({path, BigEndian::Read32(&data[entryOff + 4]), BigEndian::Read32(&data[entryOff + 8])});
+    }
+    return files;
 }
 
 namespace Detail {
@@ -151,7 +220,7 @@ inline uint32_t EmitTree(const TreeNode& directory,
             throw std::runtime_error("DVD FST contains an empty implicit node: " + childPath);
         }
         const RegisteredFile& file = *child.file;
-        image.entries.push_back({file.hostPath, childPath, file.size, file.discOffsetWords,
+        image.entries.push_back({file.hostPath, childPath, file.size, file.discOffset,
                                  directoryIndex, index + 1, false});
         names.push_back(child.name);
         image.pathToEntry.emplace(NormalizeLookupPath(childPath), static_cast<int32_t>(index));
@@ -161,6 +230,7 @@ inline uint32_t EmitTree(const TreeNode& directory,
 
 } // namespace Detail
 
+// Build the FST the guest sees. File entries get their byte disc offset in word 1, the GameCube layout.
 inline Image BuildImage(const std::vector<RegisteredFile>& registrations) {
     // Overlay scanning deliberately registers later mappings last. Collapse those
     // mappings before assigning FST indices so one guest path has one stable entry.
@@ -206,7 +276,7 @@ inline Image BuildImage(const std::vector<RegisteredFile>& registrations) {
     std::vector<uint32_t> nameOffsets(image.entries.size(), 0);
     for (size_t i = 1; i < names.size(); ++i) {
         if (stringTable.size() > 0x00FFFFFFu) {
-            throw std::runtime_error("DVD FST name table exceeds the Wii 24-bit offset limit");
+            throw std::runtime_error("DVD FST name table exceeds the 24-bit FST name offset limit");
         }
         nameOffsets[i] = static_cast<uint32_t>(stringTable.size());
         stringTable.insert(stringTable.end(), names[i].begin(), names[i].end());
@@ -217,7 +287,7 @@ inline Image BuildImage(const std::vector<RegisteredFile>& registrations) {
     for (size_t i = 0; i < image.entries.size(); ++i) {
         const IndexedEntry& entry = image.entries[i];
         const uint32_t typeAndName = (entry.isDirectory ? 0x01000000u : 0u) | nameOffsets[i];
-        const uint32_t word1 = entry.isDirectory ? entry.parentIndex : entry.discOffsetWords;
+        const uint32_t word1 = entry.isDirectory ? entry.parentIndex : entry.discOffset;
         const uint32_t word2 = entry.isDirectory ? entry.subtreeEnd : entry.size;
         BigEndian::Write32(image.bytes.data(), i * 12u + 0u, typeAndName);
         BigEndian::Write32(image.bytes.data(), i * 12u + 4u, word1);
@@ -247,6 +317,136 @@ inline std::optional<GuestPlacement> ReserveBelowArena(uint32_t arenaLo,
 }
 
 } // namespace DvdFstContract
+
+namespace DvdDiscContract {
+
+// GameCube disc header (boot.bin, disc bytes 0x000-0x43F). GOQEAF boot.bin: "GOQEAF" at 0x00, disc number and version
+// 0 at 0x06/0x07, 0 at 0x18, 0xC2339F3D at 0x1C, DOL offset 0x20300 at 0x420, FST offset
+// 0x386000 at 0x424, FST size 0xAA at 0x428.
+inline constexpr uint32_t kDiskIdSize = 0x20;  // DVDLowReadDiskID reads 0x20 bytes at disc 0 (801FEB50: DICMDBUF0
+                                               // 0xA8000040, DICMDBUF1 0, length 0x20)
+inline constexpr uint32_t kGameCubeMagicOffset = 0x1C;
+inline constexpr uint32_t kGameCubeMagic = 0xC2339F3Du;
+inline constexpr uint32_t kBootBinSize = 0x440;
+inline constexpr uint32_t kBi2Offset = 0x440;
+inline constexpr uint32_t kBi2Size = 0x2000;
+// __OSBootDol (801F8338 / 801F83FC) falls back to the apploader header at disc byte 0x2440.
+inline constexpr uint32_t kApploaderOffset = 0x2440;
+inline constexpr uint32_t kDolOffsetField = 0x420;
+inline constexpr uint32_t kFstOffsetField = 0x424;
+
+// A disc ID for a root without sys/boot.bin: game code, maker, disc 0, version 0, the GameCube magic at 0x1C.
+inline std::array<uint8_t, kDiskIdSize> SynthesizeDiskId(uint32_t gameCode, uint16_t makerCode) {
+    std::array<uint8_t, kDiskIdSize> id{};
+    BigEndian::Write32(id.data(), gameCode);
+    BigEndian::Write16(id.data() + 4, makerCode);
+    BigEndian::Write32(id.data() + kGameCubeMagicOffset, kGameCubeMagic);
+    return id;
+}
+
+// Where the extracted sys/ files sit on the disc, from boot.bin. Keys are lower-case disc paths under /sys/.
+// Returns nothing when boot.bin is too short to hold the DOL and FST offsets.
+inline std::optional<std::map<std::string, uint32_t>> SystemAreaOffsets(const std::vector<uint8_t>& bootBin) {
+    if (bootBin.size() < kFstOffsetField + 4) {
+        return std::nullopt;
+    }
+    return std::map<std::string, uint32_t>{
+        {"/sys/boot.bin", 0},
+        {"/sys/bi2.bin", kBi2Offset},
+        {"/sys/apploader.img", kApploaderOffset},
+        {"/sys/main.dol", BigEndian::Read32(&bootBin[kDolOffsetField])},
+        {"/sys/fst.bin", BigEndian::Read32(&bootBin[kFstOffsetField])},
+    };
+}
+
+// One file's place on the disc. Bytes [start, start + size) are the file; an empty file still owns the single byte at
+// start so a handle to it resolves.
+struct Extent {
+    uint64_t start = 0;
+    uint32_t size = 0;
+    int32_t entryIndex = -1;
+
+    uint64_t DataEnd() const { return start + size; }
+    uint64_t ResolveEnd() const { return start + std::max<uint32_t>(size, 1u); }
+};
+
+inline void SortExtents(std::vector<Extent>& extents) {
+    std::sort(extents.begin(), extents.end(),
+              [](const Extent& a, const Extent& b) { return a.start < b.start; });
+}
+
+// First pair of overlapping extents in a sorted list (the second one's index), or nothing.
+inline std::optional<size_t> FindOverlap(const std::vector<Extent>& sorted) {
+    for (size_t i = 1; i < sorted.size(); ++i) {
+        if (sorted[i].start < sorted[i - 1].ResolveEnd()) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+// The extent whose resolve range holds `offset` in a sorted, non-overlapping list.
+inline const Extent* FindExtent(const std::vector<Extent>& sorted, uint64_t offset) {
+    auto it = std::upper_bound(sorted.begin(), sorted.end(), offset,
+                               [](uint64_t value, const Extent& extent) { return value < extent.start; });
+    if (it == sorted.begin()) {
+        return nullptr;
+    }
+    --it;
+    return offset < it->ResolveEnd() ? &(*it) : nullptr;
+}
+
+// One piece of a disc read: `length` bytes from the file of `entryIndex` at `fileOffset`, or zeros (entryIndex -1)
+// where no file lies on the disc.
+struct Segment {
+    int32_t entryIndex = -1;
+    uint32_t fileOffset = 0;
+    uint32_t length = 0;
+};
+
+// End of the disc as the extents describe it (one past the last byte any file owns).
+inline uint64_t DiscEnd(const std::vector<Extent>& extents) {
+    uint64_t end = 0;
+    for (const Extent& extent : extents) {
+        end = std::max(end, extent.ResolveEnd());
+    }
+    return end;
+}
+
+// Split a drive read of [offset, offset + length) into file pieces and zero gaps, the way the drive returns whatever
+// is on the disc: a read that runs past a file's end continues into the padding and the next file. Callers round
+// lengths up to 32 bytes (DVDReadAsyncPrio allows offset + length < fileLength + 0x20, cmplw at 801FF8C0; CRI's
+// gcCiReqRd at 802B5A0C and 80299C4C pass (n + 0x1F) & ~0x1F). Which starts are acceptable is the caller's rule.
+inline std::vector<Segment> PlanRead(const std::vector<Extent>& sorted, uint64_t offset, uint32_t length) {
+    std::vector<Segment> segments;
+    const uint64_t end = offset + length;
+    uint64_t position = offset;
+    while (position < end) {
+        auto next = std::upper_bound(sorted.begin(), sorted.end(), position,
+                                     [](uint64_t value, const Extent& extent) { return value < extent.start; });
+        if (next != sorted.begin()) {
+            const Extent& holder = *(next - 1);
+            if (position < holder.DataEnd()) {
+                const uint64_t take = std::min(end, holder.DataEnd()) - position;
+                segments.push_back({holder.entryIndex, static_cast<uint32_t>(position - holder.start),
+                                    static_cast<uint32_t>(take)});
+                position += take;
+                continue;
+            }
+        }
+        const uint64_t gapEnd = next == sorted.end() ? end : std::min(end, next->start);
+        const uint32_t gap = static_cast<uint32_t>(gapEnd - position);
+        if (!segments.empty() && segments.back().entryIndex < 0) {
+            segments.back().length += gap;
+        } else {
+            segments.push_back({-1, 0, gap});
+        }
+        position = gapEnd;
+    }
+    return segments;
+}
+
+} // namespace DvdDiscContract
 
 namespace DvdReadContract {
 

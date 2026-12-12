@@ -1,8 +1,10 @@
 #include "audio_backend.h"
 #include <SDL3/SDL_init.h>
 
+#include <cstring>
 #include <iostream>
 #include <stdexcept>
+#include <vector>
 
 struct SDL_AudioStream { int id; };
 
@@ -17,6 +19,7 @@ bool failOpen = false;
 bool failResume = false;
 bool failGain = false;
 float gain = 1.0f;
+std::vector<int16_t> lastPut;
 
 void Require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
@@ -51,7 +54,11 @@ extern "C" bool SDL_SetAudioStreamGain(SDL_AudioStream*, float value) {
     return !failGain;
 }
 extern "C" int SDL_GetAudioStreamQueued(SDL_AudioStream*) { return 0; }
-extern "C" bool SDL_PutAudioStreamData(SDL_AudioStream*, const void*, int) { return true; }
+extern "C" bool SDL_PutAudioStreamData(SDL_AudioStream*, const void* data, int len) {
+    lastPut.resize(static_cast<size_t>(len) / sizeof(int16_t));
+    std::memcpy(lastPut.data(), data, lastPut.size() * sizeof(int16_t));
+    return true;
+}
 
 int main() {
     try {
@@ -94,6 +101,14 @@ int main() {
                 "format replacement lost silence");
         audio.SetSilenced(false);
         Require(gain == 0.25f, "silence lost user volume");
+        // AI DMA frames are big-endian right, left; the host stream gets native left, right.
+        const uint8_t aiFrames[] = {0x12, 0x34, 0xFE, 0xDC, 0x00, 0x01, 0x80, 0x00};
+        Require(audio.PushAiSamplesBE16(aiFrames, sizeof(aiFrames)), "AI frame push failed");
+        Require(lastPut.size() == 4 && lastPut[0] == static_cast<int16_t>(0xFEDC) && lastPut[1] == 0x1234 &&
+                    lastPut[2] == static_cast<int16_t>(0x8000) && lastPut[3] == 1,
+                "AI frames were not converted to native left, right");
+        Require(!audio.PushAiSamplesBE16(aiFrames, 0) && !audio.PushAiSamplesBE16(nullptr, 4),
+                "empty AI push accepted");
         audio.Shutdown();
         audio.Shutdown();
         Require(streams == 0 && references == 1 && quitCalls == 2, "shutdown was unbalanced");

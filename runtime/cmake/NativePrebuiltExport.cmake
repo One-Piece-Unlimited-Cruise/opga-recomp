@@ -69,9 +69,7 @@ target_compile_features(opga_np_probe_control PRIVATE cxx_std_20)
 add_executable(opga_np_probe EXCLUDE_FROM_ALL "${_mkw_np_probe_dir}/probe.cpp")
 set_target_properties(opga_np_probe PROPERTIES UNITY_BUILD OFF)
 target_compile_features(opga_np_probe PRIVATE cxx_std_20)
-# Exactly what opga_runtime_common and the products link (PublicProducts.cmake)
-# with one deliberate exception: pugixml stays a locally compiled single
-# translation unit, so it must not enter this closure.
+# Exactly what opga_runtime_common and the products link (PublicProducts.cmake).
 target_link_libraries(opga_np_probe PRIVATE
     ${MKW_AURORA_LINK_TARGETS})
 

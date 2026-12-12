@@ -33,7 +33,9 @@ extern "C" void PPC_TrapWord(uint32_t trapOptions, uint32_t lhs, uint32_t rhs)
 
 namespace {
 
-constexpr uint32_t kBroadwayPvr = 0x00087200u; // Known PVR value for Wii's Broadway CPU.
+// Processor version register of a retail GameCube Gekko, rev 2.4e (the value the Dolphin emulator reports for a
+// GameCube). Not from GOQEAF: its only mfspr PVR is in the debugger stub FUN_8021C0C0 (8021C120).
+constexpr uint32_t kGekkoPvr = 0x00083214u;
 
 // One warning per (SPR, direction). A bitset rather than bool arrays: an
 // unhandled SPR is a real translation gap worth reporting once per SPR, but the
@@ -56,7 +58,7 @@ constexpr int64_t DaysFromCivil(int64_t y, unsigned m, unsigned d)
     return era * 146097 + static_cast<int64_t>(doe) - 719468;
 }
 
-// The Wii RTC holds local time; the OS counts ticks from 2000-01-01.
+// The GameCube RTC holds local time; the OS counts ticks from 2000-01-01.
 uint64_t InitialTimeBase()
 {
     const std::time_t now = std::time(nullptr);
@@ -192,7 +194,7 @@ extern "C" uint32_t PPC_UpdateCarryShiftRight(uint32_t value, uint32_t shift)
 {
     uint32_t carryOut = 0;
 
-    // Per Broadway docs: CA is set if value is NEGATIVE and any 1 bits shifted out
+    // Per the Gekko / 750CL manual: CA is set if value is NEGATIVE and any 1 bits shifted out
     const bool isNegative = (value & 0x80000000u) != 0;
 
     if ((shift & 0x20u) != 0)
@@ -503,7 +505,7 @@ extern "C" uint32_t PPC_ReadSpr(uint32_t spr)
         case 27: return cpu ? cpu->srr1 : 0u;
         case 268: return PPC_Mftb();
         case 269: return PPC_Mftbu();
-        case 287: return kBroadwayPvr; // PVR
+        case 287: return kGekkoPvr; // PVR
         case 920: return cpu ? cpu->hid2 : 0u;
         case 1008: return cpu ? cpu->hid0 : 0u;
         case 1009: return cpu ? cpu->hid1 : 0u;

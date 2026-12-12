@@ -62,7 +62,7 @@ bool EnsureAram() {
     g_aram = static_cast<uint8_t*>(::ARGetStorageAddress());
     g_aramSize = ::ARGetSize();
     if (!g_aram || g_aramSize == 0) {
-        RT_LOG(RT_TAG_HLE) << "ARAM: aurora has no ARAM buffer (AuroraConfig.mem2Size is 0); AR transfers fail"
+        RT_LOG(RT_TAG_HLE) << "ARAM: aurora has no ARAM buffer (its configured ARAM size is 0, main.cpp); AR transfers fail"
                            << std::endl;
         return false;
     }

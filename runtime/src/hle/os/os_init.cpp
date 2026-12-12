@@ -67,7 +67,7 @@ REGISTER_NATIVE_FUNCTION_AS(0x801F8EF4 /*mkw:801A4EC4*/, OSFatal_HLE_801a4ec4, "
 
 // Serial Interface (SI) - GameCube controller ports; stubbed since we don't emulate the MMIO.
 
-// SIInit (0x801b2de0): skips MMIO setup at 0xCD006434 and controller detection.
+// SIInit (0x801b2de0): skips MMIO setup at 0xCC006434 and controller detection.
 extern "C" void SIInit_801b2de0()
 {
     RT_LOG(RT_TAG_OS) << "SIInit_801b2de0 called: skipping MMIO register setup and controller detection" << std::endl;

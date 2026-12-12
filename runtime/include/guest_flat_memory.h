@@ -13,10 +13,11 @@
 
 namespace GuestFlat {
 
+// Owned: the region has its own storage. Mem1: one of MEM1's physical / cached / uncached windows, all aliasing one
+// backing store.
 enum class Backing {
     Owned,
     Mem1,
-    Mem2,
 };
 
 struct RegionRequest {

@@ -19,12 +19,6 @@ struct Facts {
     uint32_t gameCode;
     uint32_t viTvFormat;
     uint32_t mem1ArenaLo;
-    // setting.txt defaults for a new NAND
-    const char* area;
-    const char* model;
-    const char* productCode;
-    const char* video;
-    const char* gameRegion;
 };
 
 // OPGA NTSC-U (GameCube): game code 'GOQE' (boot.bin GOQEAF), VI tv format 0 (NTSC).
@@ -32,10 +26,8 @@ struct Facts {
 // r1 = bss end 0x803FE490 + 0x10000, vault entities/main-dol-layout), which is what the OPUA OSInit did with no
 // BootInfo arena. Read OPGA's OSInit in Ghidra project opga before trusting it. The runtime seeds 0x80000030 /
 // 0x8000310C with this value (system_bridge.cpp).
-// A GameCube has no NAND and no setting.txt: the last five fields are left over from the Wii runtime and only feed
-// the Wii NAND layer until the port removes it.
 // Source: vault entities/disc-layout (game id, region) and entities/main-dol-layout (DOL, __init_registers).
-inline constexpr Facts kFacts = {"GOQEAF", 0x474F5145u, 0u, 0x8040E4A0u, "USA", "DOL-001(USA)", "LU", "NTSC", "US"};
+inline constexpr Facts kFacts = {"GOQEAF", 0x474F5145u, 0u, 0x8040E4A0u};
 
 inline const Facts& CurrentFacts() noexcept { return kFacts; }
 
@@ -56,7 +48,7 @@ inline const Facts& CurrentFacts() noexcept { return kFacts; }
 // load/store/call through it faults, and a crash naming 0xF0xxxxxx means "unported MKWii 0x80xxxxxx".
 namespace OpgaTodo {
 [[noreturn]] inline void Fatal(const char* what, uint32_t mkwAddress) noexcept {
-    std::fprintf(stderr, "[opga] FATAL: runtime reached an unported MKWii %s 0x%08X (see projects/opga/rebind_report.md)\n",
+    std::fprintf(stderr, "[opga] FATAL: runtime reached an unported MKW %s 0x%08X (see projects/opga/rebind_report.md)\n",
                  what, mkwAddress);
     std::fflush(stderr);
     std::abort();

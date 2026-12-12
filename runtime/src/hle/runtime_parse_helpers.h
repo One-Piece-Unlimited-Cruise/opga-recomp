@@ -13,19 +13,6 @@
 
 namespace RuntimeHle {
 
-// An IOS ioctlv descriptor as it is laid out in guest memory: two big-endian
-// words (address, size) per entry, 8 bytes apart. Shared by the /dev/net and
-// /dev/isfs device layers, which previously each declared their own copy.
-struct IoVector {
-    uint32_t address = 0;
-    uint32_t size = 0;
-};
-
-inline IoVector ReadIoVector(uint32_t vectorPtr, uint32_t index) {
-    const uint32_t entry = vectorPtr + index * 8u;
-    return {Memory::Read32(entry), Memory::Read32(entry + 4u)};
-}
-
 // ASCII-lowercase in place. Host path and disc-filename comparisons are
 // case-insensitive; the guest side is not, so this only ever runs on host
 // strings.

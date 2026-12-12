@@ -61,9 +61,9 @@ int main() {
         Require(!RuntimeConfigFile::WriteSettingFile(path, "video", "show_fps", "["), "invalid value was accepted");
         Require(Read(path) == original, "invalid value changed the document");
         Write(path, "[video]\nshow_fps = false\n");
-        Require(RuntimeConfigFile::WriteSettingFile(path, "controller.wii_accel_offsets", "x", "0.5"), "missing parent tables were not created");
+        Require(RuntimeConfigFile::WriteSettingFile(path, "controller.port_1", "x", "0.5"), "missing parent tables were not created");
         config = toml::parse_str(Read(path));
-        Require(config.at("controller").at("wii_accel_offsets").at("x").as_floating() == 0.5,
+        Require(config.at("controller").at("port_1").at("x").as_floating() == 0.5,
                 "new nested setting was lost");
 
         std::vector<std::thread> writers;

@@ -7,7 +7,6 @@
 #include "abi_bridge.h"
 #include "hle_stubs.h"
 #include "host_context.h"
-#include "guest_callback_state.h"
 #include "runtime_log.h"
 
 extern "C" void OSExitThread_HLE_801aa0f0(CpuContext* ctx);
@@ -36,9 +35,7 @@ namespace {
 void SwitchKeepingAmbientContext(void* target) {
     CpuContext* const ambient = TryGetCpuContext();
     const uint32_t fpControl = MkwGetHostFpControl();
-    const bool nandDraining = GuestCallbacks::nandDraining;
     HostContext::Switch(target);
-    GuestCallbacks::nandDraining = nandDraining;
     g_currentCpuContext = ambient;
     if (ambient) {
         MkwApplyHostNiMode(ambient->fpscr);
@@ -736,7 +733,6 @@ void GuestFiberManager::FiberProc(void* param)
     // Create a CpuContextScope for this fiber
     // A new host stack has no enclosing CPU scope.
     g_currentCpuContext = nullptr;
-    GuestCallbacks::nandDraining = false;
     CpuContextScope scope(cpu);
     OS__RestoreInterrupts_801a65d4((cpu->srr1 & 0x8000u) != 0 ? 1 : 0);
     PurgePendingFibers();

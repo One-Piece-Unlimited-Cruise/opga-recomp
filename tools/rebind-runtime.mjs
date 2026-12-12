@@ -122,7 +122,7 @@ const LIBS = [
   ['SC', /^(__)?SC[A-Z_]/], ['EXI/SI/PAD', /^(__)?(EXI|SI|PAD)[A-Z_]/], ['WPAD/KPAD/BT', /^(__)?(WPAD|KPAD|WUD|WENC|BTE?|bta|btm|btu|l2c|hci)[A-Z_]/],
   ['NW4R', /^nw4r/], ['MKWii game/EGG', /::/],
 ];
-const DIRS = { os: 'OS', vi: 'VI', gx: 'GX', audio: 'AX/DSP/AI', storage: 'NAND/ISFS/IOS', bluetooth: 'WPAD/KPAD/BT', input: 'WPAD/KPAD/BT', 'sc.cpp': 'SC', 'vi.cpp': 'VI', 'ios.cpp': 'NAND/ISFS/IOS', 'esp.cpp': 'NAND/ISFS/IOS', wc24: 'NAND/ISFS/IOS', 'fiber_manager.cpp': 'OS' };
+const DIRS = { os: 'OS', vi: 'VI', gx: 'GX', audio: 'AX/DSP/AI', storage: 'DVD', input: 'EXI/SI/PAD', 'vi.cpp': 'VI', 'fiber_manager.cpp': 'OS' };
 const libOf = x => {
   const n = x.name ? norm(x.name) : '';
   for (const [lib, re] of LIBS) if (n && re.test(lib === 'MKWii game/EGG' ? x.name : n)) return lib;

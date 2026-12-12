@@ -272,7 +272,3 @@ std::string RuntimeHle::FormatGuestPrintf(const std::string& fmt,
     return out.str();
 }
 
-// 0x801D09CC is WUD_DEBUGPrint in the PAL executable. Its retail body only
-// performs the compiler-generated variadic prologue and returns; it does not
-// format or emit text. Keep it on the ordinary translated path so its guest
-// memory effects remain exact without inventing expensive host-side logging.

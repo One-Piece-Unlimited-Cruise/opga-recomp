@@ -26,7 +26,6 @@ struct UnwindCounter {
 };
 }
 
-Memory::Config Memory::Config::WiiDefaults() { return {}; }
 Memory::Config Memory::Config::GameCubeDefaults() { return {}; }
 void Memory::Init(const Config&) { g_words.clear(); }
 Memory::AccessViolation::AccessViolation(uint32_t address, size_t length, std::string_view reason)

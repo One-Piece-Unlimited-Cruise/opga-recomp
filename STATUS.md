@@ -49,7 +49,7 @@ sections below.
 | M0 | Scaffold: identity, manifest, function map, aurora for GameCube | done | 2026-12-12 | identity, manifest, function map, aurora GameCube set | none | `projects/opga/`, `third_party/aurora` |
 | M1 | `rebind`: runtime SDK bindings re-pointed at GOQEAF, `check-bindings.mjs` clean | done | 2026-12-12 | 0 `OPGA_TODO`, 0 `OPGA_UNBOUND`; 222/222 bindings ok; every other site removed with GOQEAF evidence | none | `tools/m1-gate.mjs`, `projects/opga/rebind_overrides.tsv`, `projects/opga/sdk_names.tsv` |
 | M2 | Translate + compile + link with the GameCube aurora set | done | 2026-12-12 | `opga-recomp.exe` links and starts | none | `tools/build.ps1` |
-| M3 | Wii-only runtime layers replaced (memory map, boot globals, DVD, IOS / NAND / SC / ES / WPAD / BT / WC24 off) | partial | 2026-12-12 | memory map, boot globals, time base, disc init; the IOS / NAND / SC / ES / Bluetooth-SYSCONF HLEs removed (M1) | host-side Wii modules still built (nand_fs, nand_callbacks, the Bluetooth host, WC24, Riivolution) | `runtime/include/guest_abi/guest_region.h` |
+| M3 | Wii-only runtime layers replaced (memory map, boot globals, DVD, IOS / NAND / SC / ES / WPAD / BT / WC24 off) | done | 2026-12-12 | `tools/m3-gate.mjs` FINISHED: no Wii-only file or identifier in runtime code (allowlist: aurora's `mem2Size` field = ARAM size, `AURORA_TARGET_RVL OFF`); MEM1-only memory map; GameCube disc (byte offsets, real header); Wii AX mixer, Bluetooth / Wii Remote, NAND, Riivolution, WC24, Hollywood, SC removed | none | `tools/m3-gate.mjs`, `tools/m3_allowlist.tsv`, `runtime/tests/dvd_gamecube_tests.cpp` |
 | M4 | Boot to `main` (OSInit, `[opga] milestone main`) | done | 2026-12-12 | `[opga] milestone main` | none | `build/logs/run.log` |
 | M5 | First GX frame, VI | done | 2026-12-12 | GX frames at 60 FPS: memory-card prompt, publisher logo | none | `hle/gx/`, `hle/vi.cpp`; `build/logs/pad_*.png` |
 | M6 | GameCube controller through PAD (aurora::pad), keyboard / mouse mapping | partial | 2026-12-12 | PAD on aurora: SDL gamepads, keyboard (Dolphin defaults), `OPGA_PAD_SCRIPT` for tests | mouse mapping | `hle/opga/pad.cpp` |
@@ -57,6 +57,31 @@ sections below.
 | M8 | Memory-card saves through CARD (aurora::card) | partial | 2026-12-12 | every CARD call the game makes is replaced; host test passes; the game mounts slot A and finds no save | no save written or loaded by the game yet | `hle/storage/card_bridge.cpp`, `hle/opga/card.cpp`; `opga_card_bridge_tests` |
 | M9 | Sofdec movies (`movie/*.sfd`), title screen, a battle | partial | 2026-12-12 | `movie/oga2op.sfd` is read and its audio plays; the Sofdec / ADX logo screen and the title screen ("Press START") draw at 60 FPS with the title music | the movie's picture and a battle not checked | `build/logs/title_screen.png`, `build/logs/middleware_logos.png`, `build/logs/run.log` (dvd reads), `build/logs/opga_audio.wav` |
 | M10 | Launcher: GameCube disc check and extraction (no partitions), memory card instead of NAND / SYSCONF | open | 2026-12-12 | none | the launcher still validates and extracts a Wii disc | `launcher/` |
+
+**Wii layers removed (M3, 2026-12-12).** `node tools/m3-gate.mjs` scans `runtime/` (code, not comments), the CMake
+files and `tools/run.ps1` for Wii-only files and identifiers (IOS / IPC, NAND / ISFS, SC / SYSCONF, ES, WC24 / KD,
+Bluetooth, Wii Remote / WPAD / KPAD, Riivolution, Hollywood / 0xCD00 registers, MEM2, Broadway, Wii AX, the Wii disc
+magic); legitimate hits go in `tools/m3_allowlist.tsv` with a reason (two rows: aurora's `AuroraConfig.mem2Size` is the
+ARAM size; `AURORA_TARGET_RVL OFF` switches aurora's Wii target off). After the first verification the gate was widened
+(IoVector / ioctl, case variants, RVL, revolution / DWC / HBM, Gpio, 0xCD8 / 0x0D8 registers, `.S` files, `runtime/game`,
+a comment stripper that keeps string literals) and the leftovers it found removed (the IOS `IoVector` reader, a
+`rvlOffset` parameter name). Six batches:
+- Bluetooth / Wii Remote: `hle/bluetooth`, `include/bluetooth`, `src/wiimote` and their test deleted; `bthprops` unlinked.
+- Wii storage: NAND, Riivolution (and its pugixml dependency), WC24 / KD, Hollywood GPIO, SC serial / console identity
+  deleted; the mod-folder overlay survives as `hle/storage/disc_overlay.cpp` (`[paths] overlay_roots`).
+- Memory map: MEM2 and the Hollywood register path removed; the map is MEM1 x3 plus the locked cache
+  (`memory_access_tests gc-map`); Gekko PVR. Ghidra: no instruction in main.dol builds a MEM2 or 0xCD00 address.
+- Audio: the Wii AX mixer removed (ax_mix.cpp 1,574 -> 380 lines: the DSP mailbox plus the GameCube AX path).
+- DVD: FST offsets are bytes (the old x4 Wii reading dropped `oga_bgm.afs` and `opening.bnr` past 4 GiB); the disc header
+  and DVDLowReadDiskID come from the real `boot.bin` (GameCube magic 0xC2339F3D at +0x1C); reads past a file's end
+  return the following disc data, as the drive does; `opga_dvd_gamecube_tests`.
+- Host: Wii Remote, NAND root, SC and `[audio] mix_worker` settings and UI removed (old Config.toml keys are ignored);
+  one `[controller] rumble` switch; the controller page lists the GameCube ports. Also removed: the Unlimited Adventure
+  template's Game menu (mouse camera, dev menu, PC button art), which nothing in the runtime read.
+
+Result: build clean; ctest 17/17 (four Wii tests gone, the DVD test added); M1 gate still FINISHED; a scripted run reads the
+same files (eventeng.afs, movie/oga2op.sfd, oga2.apf, oga_bgm.afs), reaches the title screen at 60 FPS and dumps the same
+audio levels as before.
 
 **Rebind finished (M1, 2026-12-12).** `node tools/m1-gate.mjs` counts the `OPGA_TODO` and `OPGA_UNBOUND` sites left in
 `runtime/` and runs `check-bindings.mjs`; it exits 0 only when both counts are 0 and no binding is bad. It is the gate of
@@ -351,10 +376,8 @@ level and timing, not by ear.
 
 ## Next steps
 
-1. DVD issues found during M1 (vi/dvd batch): `DVDLowReadDiskID` (801FEB50) and the synthetic disc header write the Wii
-   magic 0x5D1C9EA3 at +0x18 (GameCube: 0xC2339F3D at +0x1C); `ResolveAbsRead` tries a raw byte offset before x4, so a
-   GameCube byte offset can land in another file's x4 extent; the `DVDReadAbsAsyncPrio` HLE fails reads past EOF where
-   the translated `DVDReadPrio` callers (80299CA0, 802B5DFC) may round up.
+1. The runtime's published FST adds a `/sys` directory (boot.bin, bi2.bin, apploader.img, main.dol, fst.bin) that the
+   real disc's FST does not have; the game runs with it, but the guest FST should match the disc.
 2. Play on past the title screen with scripted input (START, the main menu, a battle) and note the next screens and any
    stall.
 3. Audio by ear: listen to `build/logs/opga_audio.wav` (pitch, gaps); find out why the output is mono (both voices of a

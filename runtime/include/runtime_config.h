@@ -60,38 +60,23 @@ struct RuntimeUserConfig {
     std::optional<float> audioUiVolume;
     std::optional<float> audioVoicesVolume;
     std::optional<bool> audioMuted;
-    std::optional<bool> audioMixWorker;
     std::optional<bool> attenuateMusicWhenMediaPlays;
-    // Real Wii Remotes passed through to the game's own Bluetooth stack. Off hands
-    // Nintendo controllers (e.g. the Wii U Pro Controller) to SDL as plain gamepads.
-    std::optional<bool> wiiRemotes;
-    // Look for remotes in pairing mode (1+2 / SYNC) while none is connected.
-    std::optional<bool> wiiAutoPair;
-    // The console's Wii Remote settings (SYSCONF BT.BAR, BT.SENS, BT.SPKV, BT.MOT).
-    std::optional<bool> wiiSensorBarAbove;
-    std::optional<int32_t> wiiIrSensitivity;
-    std::optional<int32_t> wiiSpeakerVolume;
-    std::optional<bool> wiiRumble;
     std::optional<bool> discordPresenceEnabled;
     // The application ID of the Discord application for Rich Presence; presence stays off without one.
     std::optional<std::string> discordClientId;
-    std::optional<std::string> nandRoot;
     std::optional<std::string> dvdRoot;
-    // The one canonical Retro Rewind installation, owned and updated by the frontend. Setup records
-    // it here instead of copying the pack, so an asset-only update is visible on the next launch.
+    // [paths] overlay_roots: directories laid over the extracted disc (hle/storage/disc_overlay.cpp).
     std::vector<std::string> overlayRoots;
+    // [controller] rumble: the one vibration switch for the GameCube controllers (PADControlMotor in
+    // hle/opga/pad.cpp turns PAD_MOTOR_RUMBLE into PAD_MOTOR_STOP while it is off).
     std::optional<bool> rumbleEnabled;
     std::optional<int32_t> muteHotkey;
-    // Mouse camera (the OPUA recomp's hle/opua/wiimote_opua.cpp; the Play tab's mouse look, not in the game): the mouse is captured on
-    // the field and turns the follow camera; sensitivity scales 0.0025 rad per pixel, invert flips the vertical.
-    std::optional<bool> mouseCamera;
-    std::optional<float> mouseCameraSensitivity;
-    // [game] pc_button_art: the keyboard / mouse key art in place of the Wii Remote buttons (the OPUA recomp's hle/opua/pc_pictures.cpp).
-    std::optional<bool> pcButtonArt;
-    // [game] dev_menu: the Cheats entry in the pause menu (the OPUA recomp's hle/opua/dev_menu.cpp; not in the game).
-    std::optional<bool> devMenu;
-    std::optional<bool> mouseCameraInvertY;
 };
+// Keys an older Config.toml may still carry are ignored on load (ParseConfigDocument only reads the keys
+// above): [controller] wii_remotes, wii_auto_pair, wii_sensor_bar, wii_ir_sensitivity, wii_speaker_volume,
+// wii_rumble; [audio] mix_worker; [paths] nand_root; [game] mouse_camera,
+// mouse_camera_sensitivity, mouse_camera_invert_y, pc_button_art, dev_menu. A settings write keeps them in the
+// file untouched (UpdateSettingText only rewrites the key it sets).
 
 namespace RuntimeConfigFile {
 
@@ -108,11 +93,12 @@ inline std::filesystem::path PathFromUtf8(std::string_view text) {
 }
 
 inline constexpr const char* kConfigFileName = "Config.toml";
-// The per-user folder of this game: Config.toml, the managed NAND (nand_path.h), Logs and Cache all live in it.
+// The per-user folder of this game: Config.toml, the memory card GCI folders (aurora::card, <dir>/USA/Card A),
+// the keyboard bindings, gamecontrollerdb.txt, Logs and Cache all live in it.
 inline constexpr const char* kApplicationDirectoryName = "One Piece Grand Recompilation";
 
 // Portable layout. A directory holding kPortableMarkerFileName is a portable root; every piece of
-// runtime user state (Config.toml, NAND, Cache, Logs) lives in <root>/UserData instead of
+// runtime user state (Config.toml, memory cards, Cache, Logs) lives in <root>/UserData instead of
 // %LOCALAPPDATA%. The marker is searched for from the executable's directory upwards, which is what
 // makes an installation survive being moved or carried on removable media.
 inline constexpr const char* kPortableMarkerFileName = "portable.txt";
@@ -311,23 +297,10 @@ inline void EnsureConfigFile() {
               "voices_volume = 1.0\n"
               "muted = false\n"
               "attenuate_music_when_media_plays = false\n"
-              "# Runs the AX/DSP voice mix on its own thread, joined before the\n"
-              "# guest can observe it. Set to false to mix inline on the guest\n"
-              "# thread exactly as the runtime did before.\n"
-              "mix_worker = true\n\n"
-              "[controller]\n"
               "\n"
-              "[game]\n"
-              "# Mouse camera (not in the game): the mouse is captured on the field and turns the follow and\n"
-              "# first-person cameras; fishing keeps the game's own camera.\n"
-              "# Hold Alt to free the cursor.\n"
-              "mouse_camera = true\n"
-              "mouse_camera_sensitivity = 1.0\n"
-              "mouse_camera_invert_y = false\n"
-              "# Draw the keyboard / mouse keys in place of the Wii Remote buttons in menus, prompts and tutorials.\n"
-              "pc_button_art = true\n"
-              "# The Cheats entry in the pause menu (Cheats > General switches and Items; not in the game).\n"
-              "dev_menu = true\n\n"
+              "[controller]\n"
+              "# GameCube controller vibration (the game's PADControlMotor calls).\n"
+              "rumble = true\n\n"
               "[discord]\n"
               "# Rich Presence talks only to a locally-running Discord client.\n"
               "# Off until client_id is set: put a Discord application ID there\n"
@@ -336,7 +309,6 @@ inline void EnsureConfigFile() {
               "# client_id = \"123456789012345678\"\n\n"
               "[paths]\n"
               "# dvd_root = \"D:\\\\OPGA\\\\DATA\"\n"
-              "# nand_root = \"D:\\\\WiiNand\"\n"
               "# overlay_roots = [\"D:\\\\OPGA\\\\Mods\"]\n";
     RuntimeHostFile::WriteAtomically(path, output.str(), false);
 }
@@ -400,7 +372,8 @@ inline void AppendOverlayRoots(RuntimeUserConfig& config, const std::string& roo
     }
 }
 
-// Reads every supported setting out of a parsed Config.toml document.
+// Reads every supported setting out of a parsed Config.toml document. Unknown keys (including the removed
+// Wii-era ones listed under RuntimeUserConfig) are ignored.
 inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
     RuntimeUserConfig config;
 
@@ -456,11 +429,6 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
     config.gxWorker = FindConfigValue<bool>(document, "video", "gx_worker");
     config.disableCopyFilter = FindConfigValue<bool>(document, "video", "disable_copy_filter");
     config.showFps = FindConfigValue<bool>(document, "video", "show_fps");
-    config.mouseCamera = FindConfigValue<bool>(document, "game", "mouse_camera");
-    config.pcButtonArt = FindConfigValue<bool>(document, "game", "pc_button_art");
-    config.devMenu = FindConfigValue<bool>(document, "game", "dev_menu");
-    config.mouseCameraSensitivity = FindConfigFloat(document, "game", "mouse_camera_sensitivity");
-    config.mouseCameraInvertY = FindConfigValue<bool>(document, "game", "mouse_camera_invert_y");
     config.textureReplacements = FindConfigValue<bool>(document, "video", "texture_replacements");
     config.textureDumps = FindConfigValue<bool>(document, "video", "texture_dumps");
 
@@ -474,25 +442,11 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
     config.audioUiVolume = readVolume("ui_volume");
     config.audioVoicesVolume = readVolume("voices_volume");
     config.audioMuted = FindConfigValue<bool>(document, "audio", "muted");
-    config.audioMixWorker = FindConfigValue<bool>(document, "audio", "mix_worker");
     config.attenuateMusicWhenMediaPlays =
         FindConfigValue<bool>(document, "audio", "attenuate_music_when_media_plays");
-    config.wiiRemotes = FindConfigValue<bool>(document, "controller", "wii_remotes");
-    config.wiiAutoPair = FindConfigValue<bool>(document, "controller", "wii_auto_pair");
-    if (const auto bar = FindConfigValue<std::string>(document, "controller", "wii_sensor_bar")) {
-        if (*bar == "above" || *bar == "below") config.wiiSensorBarAbove = *bar == "above";
-    }
-    if (const auto value = FindConfigInt(document, "controller", "wii_ir_sensitivity"); value && *value >= 1 && *value <= 5) {
-        config.wiiIrSensitivity = *value;
-    }
-    if (const auto value = FindConfigInt(document, "controller", "wii_speaker_volume"); value && *value >= 0 && *value <= 127) {
-        config.wiiSpeakerVolume = *value;
-    }
-    config.wiiRumble = FindConfigValue<bool>(document, "controller", "wii_rumble");
     config.discordPresenceEnabled = FindConfigValue<bool>(document, "discord", "enabled");
     config.discordClientId = FindConfigValue<std::string>(document, "discord", "client_id");
 
-    config.nandRoot = FindConfigValue<std::string>(document, "paths", "nand_root");
     config.dvdRoot = FindConfigValue<std::string>(document, "paths", "dvd_root");
     if (auto roots = FindConfigValue<std::vector<std::string>>(document, "paths", "overlay_roots")) {
         for (auto& root : *roots) {
@@ -737,11 +691,6 @@ inline bool SetAudioMuted(bool value) {
     return WriteSetting("audio", "muted", value ? "true" : "false");
 }
 
-inline bool SetAudioMixWorker(bool value) {
-    Mutable().audioMixWorker = value;
-    return WriteSetting("audio", "mix_worker", value ? "true" : "false");
-}
-
 inline bool SetAttenuateMusicWhenMediaPlays(bool value) {
     Mutable().attenuateMusicWhenMediaPlays = value;
     return WriteSetting("audio", "attenuate_music_when_media_plays", value ? "true" : "false");
@@ -760,7 +709,7 @@ inline bool SetForceAspect(bool value) {
     return WriteSetting("video", "force_aspect", value ? "true" : "false");
 }
 
-// The in-memory value stays as booted; SCGetAspectRatio must not change mid-session.
+// The in-memory value stays as booted: the window and the dynamic aspect are set up from it once at startup.
 inline bool SetWidescreen(bool value) {
     return WriteSetting("video", "widescreen", value ? "true" : "false");
 }
@@ -826,11 +775,6 @@ inline bool AudioMuted(bool fallback = false) {
     return Get().audioMuted.value_or(fallback);
 }
 
-// Off-thread AX/DSP mix. Default on; false restores the fully synchronous mix.
-inline bool AudioMixWorkerEnabled(bool fallback = true) {
-    return Get().audioMixWorker.value_or(fallback);
-}
-
 inline bool GxWorkerEnabled(bool fallback = true) {
     return Get().gxWorker.value_or(fallback);
 }
@@ -838,64 +782,6 @@ inline bool GxWorkerEnabled(bool fallback = true) {
 // Whether background music should duck automatically for other media playback.
 inline bool AttenuateMusicWhenMediaPlays(bool fallback = false) {
     return Get().attenuateMusicWhenMediaPlays.value_or(fallback);
-}
-
-// Bluetooth Wii Remotes. Read once before SDL's joystick subsystem comes up, so a
-// change only takes effect on the next launch.
-inline bool WiiRemotesEnabled(bool fallback = false) {
-    return Get().wiiRemotes.value_or(fallback);
-}
-
-inline bool SetWiiRemotesEnabled(bool value) {
-    if (!WriteSetting("controller", "wii_remotes", value ? "true" : "false")) return false;
-    Mutable().wiiRemotes = value;
-    return true;
-}
-
-inline bool WiiAutoPairEnabled(bool fallback = true) {
-    return Get().wiiAutoPair.value_or(fallback);
-}
-
-inline bool SetWiiAutoPairEnabled(bool value) {
-    Mutable().wiiAutoPair = value;
-    return WriteSetting("controller", "wii_auto_pair", value ? "true" : "false");
-}
-
-// Defaults are the console's.
-inline bool WiiSensorBarAbove(bool fallback = false) {
-    return Get().wiiSensorBarAbove.value_or(fallback);
-}
-
-inline bool SetWiiSensorBarAbove(bool value) {
-    Mutable().wiiSensorBarAbove = value;
-    return WriteSetting("controller", "wii_sensor_bar", value ? "\"above\"" : "\"below\"");
-}
-
-inline int32_t WiiIrSensitivity(int32_t fallback = 3) {
-    return Get().wiiIrSensitivity.value_or(fallback);
-}
-
-inline bool SetWiiIrSensitivity(int32_t value) {
-    Mutable().wiiIrSensitivity = value;
-    return WriteSetting("controller", "wii_ir_sensitivity", std::to_string(value));
-}
-
-inline int32_t WiiSpeakerVolume(int32_t fallback = 0x59) {
-    return Get().wiiSpeakerVolume.value_or(fallback);
-}
-
-inline bool SetWiiSpeakerVolume(int32_t value) {
-    Mutable().wiiSpeakerVolume = value;
-    return WriteSetting("controller", "wii_speaker_volume", std::to_string(value));
-}
-
-inline bool WiiRumbleEnabled(bool fallback = true) {
-    return Get().wiiRumble.value_or(fallback);
-}
-
-inline bool SetWiiRumbleEnabled(bool value) {
-    Mutable().wiiRumble = value;
-    return WriteSetting("controller", "wii_rumble", value ? "true" : "false");
 }
 
 // Target frame rate for frame interpolation, or 0 to disable it.
@@ -920,32 +806,6 @@ inline bool ShowFps(bool fallback = true) {
     return Get().showFps.value_or(fallback);
 }
 
-inline bool DevMenuEnabled(bool fallback = true) { return Get().devMenu.value_or(fallback); }
-inline bool SetDevMenu(bool value) {
-    Mutable().devMenu = value;
-    return WriteSetting("game", "dev_menu", value ? "true" : "false");
-}
-inline bool PcButtonArt(bool fallback = true) { return Get().pcButtonArt.value_or(fallback); }
-inline bool SetPcButtonArt(bool value) {
-    Mutable().pcButtonArt = value;
-    return WriteSetting("game", "pc_button_art", value ? "true" : "false");
-}
-inline bool MouseCamera(bool fallback = true) { return Get().mouseCamera.value_or(fallback); }
-inline bool SetMouseCamera(bool value) {
-    Mutable().mouseCamera = value;
-    return WriteSetting("game", "mouse_camera", value ? "true" : "false");
-}
-inline float MouseCameraSensitivity(float fallback = 1.0f) { return Get().mouseCameraSensitivity.value_or(fallback); }
-inline bool SetMouseCameraSensitivity(float value) {
-    Mutable().mouseCameraSensitivity = value;
-    return WriteSetting("game", "mouse_camera_sensitivity", std::to_string(value));
-}
-inline bool MouseCameraInvertY(bool fallback = false) { return Get().mouseCameraInvertY.value_or(fallback); }
-inline bool SetMouseCameraInvertY(bool value) {
-    Mutable().mouseCameraInvertY = value;
-    return WriteSetting("game", "mouse_camera_invert_y", value ? "true" : "false");
-}
-
 inline bool TextureReplacements(bool fallback = false) {
     return Get().textureReplacements.value_or(fallback);
 }
@@ -962,10 +822,6 @@ inline std::string GraphicsApi(std::string fallback = "auto") {
 
 inline std::string DisplayMode(std::string fallback = "windowed") {
     return Get().displayMode.value_or(std::move(fallback));
-}
-
-inline std::string NandRoot(std::string fallback = "") {
-    return Get().nandRoot.value_or(std::move(fallback));
 }
 
 inline std::string DvdRoot(std::string fallback = "") {
@@ -1073,8 +929,8 @@ inline void LogLoadedConfig() {
             if (config.discordPresenceEnabled) {
                 std::cout << " discord_enabled=" << (*config.discordPresenceEnabled ? "true" : "false");
             }
-            if (config.nandRoot) {
-                std::cout << " nand_root=" << *config.nandRoot;
+            if (config.rumbleEnabled) {
+                std::cout << " rumble=" << (*config.rumbleEnabled ? "true" : "false");
             }
         }
         std::cout << std::endl;

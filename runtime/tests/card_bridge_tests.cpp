@@ -15,8 +15,6 @@
 // memory.cpp's MMIO hooks and fatal path; this test touches only MEM1.
 void SystemBridge::DumpCpuState(const CpuContext*) {}
 void ShowRuntimeFatalPopup(std::string_view, std::string_view) noexcept { std::abort(); }
-bool HollywoodGpio_Read32(uint32_t, uint32_t&) { return false; }
-bool HollywoodGpio_Write32(uint32_t, uint32_t) { return false; }
 extern "C" void GX_HLE_FIFO_WriteFloat(float) { std::abort(); }
 extern "C" void GX_HLE_FIFO_Write32(uint32_t) { std::abort(); }
 extern "C" void GX_HLE_FIFO_Write16(uint16_t) { std::abort(); }

@@ -154,7 +154,7 @@ function(mkw_configure_product target)
     target_compile_features(${target} PRIVATE cxx_std_20)
     mkw_apply_common_compile_options(${target})
     target_link_libraries(${target} PRIVATE
-        opga_platform opga_base_shared opga::pugixml opga::toml11)
+        opga_platform opga_base_shared opga::toml11)
 
     target_link_libraries(${target} PRIVATE
         ${MKW_AURORA_LINK_TARGETS})
@@ -180,7 +180,7 @@ function(mkw_configure_product target)
 
     if(MKW_PLATFORM_WINDOWS)
         target_link_libraries(${target} PRIVATE
-            dbghelp user32 winmm windowsapp bthprops)
+            dbghelp user32 winmm windowsapp)
 
         set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE TRUE)
     elseif(MKW_PLATFORM_LINUX OR MKW_PLATFORM_MACOS_X86_64)
@@ -215,12 +215,12 @@ function(mkw_configure_product target)
 
     set(MKW_DSP_COEFFICIENT_ROM "${MKW_RUNTIME_SOURCE_DIR}/assets/dsp/dsp_coef.bin")
     if(NOT EXISTS "${MKW_DSP_COEFFICIENT_ROM}")
-        message(FATAL_ERROR "Missing Wii DSP coefficient ROM: ${MKW_DSP_COEFFICIENT_ROM}")
+        message(FATAL_ERROR "Missing DSP coefficient ROM: ${MKW_DSP_COEFFICIENT_ROM}")
     endif()
     file(SHA256 "${MKW_DSP_COEFFICIENT_ROM}" MKW_DSP_COEFFICIENT_ROM_SHA256)
     if(NOT MKW_DSP_COEFFICIENT_ROM_SHA256 STREQUAL
        "d7741279c2e8ec5c5fb318f8fbdd6de6bf583520d288e836a5383233a4238179")
-        message(FATAL_ERROR "Wii DSP coefficient ROM hash mismatch: ${MKW_DSP_COEFFICIENT_ROM_SHA256}")
+        message(FATAL_ERROR "DSP coefficient ROM hash mismatch: ${MKW_DSP_COEFFICIENT_ROM_SHA256}")
     endif()
     add_custom_command(TARGET ${target} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${MKW_DSP_COEFFICIENT_ROM}" "$<TARGET_FILE_DIR:${target}>/dsp_coef.bin" VERBATIM)

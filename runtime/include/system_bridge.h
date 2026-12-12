@@ -40,8 +40,8 @@ void MarkFatalErrorReported();
 
 // Centralized crash reporting (defined in main.cpp). Every fatal path funnels
 // through these so the per-run log folder always receives the same artifact
-// set: crash_<reason>.txt with registers/backtrace/heuristics, plus MEM1/MEM2
-// snapshots a developer can walk offline.
+// set: crash_<reason>.txt with registers/backtrace/heuristics, plus a MEM1
+// snapshot a developer can walk offline.
 namespace RuntimeCrash {
 
 // Writes crash_<reason>.txt (and, once per process, the guest memory
@@ -84,7 +84,7 @@ public:
     // Crash-path helpers shared by the centralized reporter in main.cpp.
     // DumpCrashHeuristics prints plain-language "likely cause" hints derived
     // from the register state; WriteGuestMemorySnapshot writes MEM1 to
-    // `mem1Path` and MEM2 to `mem1Path + ".mem2"`, logging outcomes to `os`.
+    // `mem1Path`, logging outcomes to `os`.
     static void DumpCrashHeuristics(std::ostream& os, const struct CpuContext* cpu,
                                     const uint32_t* missingGuestTarget);
     static void WriteGuestMemorySnapshot(std::ostream& os, const std::filesystem::path& mem1Path);

@@ -56,7 +56,7 @@ constexpr size_t kHostPageSize = 0x1000;
 #if !defined(MKW_GUEST_FLAT_FIXED_PAGE_SIZE)
 size_t HostPageSize()
 {
-    const long size = sysconf(_SC_PAGESIZE);
+    const long size = static_cast<long>(getpagesize());
     return size > 0 ? static_cast<size_t>(size) : kGuestPageSize;
 }
 #endif
@@ -364,8 +364,6 @@ uint64_t SectionOffsetFor(const RegionRequest& region) {
     switch (region.backing) {
     case Backing::Mem1:
         return region.base & 0x01FFFFFFu;  // 32 MiB MEM1 window
-    case Backing::Mem2:
-        return region.base & 0x0FFFFFFFu;  // 256 MiB MEM2 window
     case Backing::Owned:
     default:
         return 0;
@@ -569,6 +567,9 @@ void Initialize(const std::vector<RegionRequest>& regions) {
 
     // MMIO stays inaccessible in both directions so the vectored handler can report missing HLE; the old
     // PAGE_READONLY read window that returned zero turned missing devices into silent hangs instead.
+    // The GameCube registers are 0xCC000000-0xCC00FFFF. The window is the 32 MiB IsMmioAddress covers
+    // (memory_access.h), so a stray access anywhere in it is reported as a blocked register access instead of
+    // being committed as an unmapped block.
     if (!CommitPlaceholder(g_base + 0xCC000000u, 0x02000000u, kProtNone)) {
         throw std::runtime_error(LastErrorText("committing the no-access MMIO window"));
     }
@@ -578,7 +579,7 @@ void Initialize(const std::vector<RegionRequest>& regions) {
 #endif
 
     // Freshly created section objects are demand-zero, so no explicit clear is
-    // needed on the first mapping (that would fault in all 152 MiB at startup).
+    // needed on the first mapping (that would fault in all of guest RAM at startup).
     g_activeRegions = regions;
     g_initialized = true;
 

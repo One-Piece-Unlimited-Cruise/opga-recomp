@@ -389,17 +389,11 @@ void SystemBridge::WriteGuestMemorySnapshot(std::ostream& os, const std::filesys
            << (dump.good() ? "" : " (write failed)") << std::endl;
     };
 
-    constexpr uint32_t kMem1Base = 0x80000000u;
-    constexpr uint32_t kMem1Size = 0x01800000u;
+    // MEM1 is the GameCube's only guest RAM; the locked cache is scratch and ARAM is not guest-addressable.
+    constexpr uint32_t kMem1Base = Memory::kMem1CachedBase;
+    constexpr uint32_t kMem1Size = static_cast<uint32_t>(Memory::kMem1Size);
     if (Memory::Contains(kMem1Base, kMem1Size)) {
         writeRegion("MEM1", kMem1Base, kMem1Size, mem1Path);
-    }
-    constexpr uint32_t kMem2Base = 0x90000000u;
-    constexpr uint32_t kMem2Size = static_cast<uint32_t>(Memory::kMem2Size);
-    if (Memory::Contains(kMem2Base, kMem2Size)) {
-        std::filesystem::path mem2Path = mem1Path;
-        mem2Path += ".mem2";
-        writeRegion("MEM2", kMem2Base, kMem2Size, mem2Path);
     }
 }
 

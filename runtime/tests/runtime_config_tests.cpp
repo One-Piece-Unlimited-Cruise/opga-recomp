@@ -4,6 +4,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace {
 bool Require(bool value, const char* message) {
@@ -27,8 +28,8 @@ bool SetsFps(const std::string& original, const char* message) {
                    message);
 }
 bool SetsOffset(const std::string& original, const char* message) {
-    const auto document = Update(original, "controller.wii_accel_offsets", "x", "0.5");
-    return Require(document && document->at("controller").at("wii_accel_offsets").at("x").as_floating() == 0.5,
+    const auto document = Update(original, "controller.port_1", "x", "0.5");
+    return Require(document && document->at("controller").at("port_1").at("x").as_floating() == 0.5,
                    message);
 }
 } // namespace
@@ -71,6 +72,30 @@ int main() {
         if (!Require(!config.windowWidth && config.windowHeight == std::optional<uint32_t>{720},
                      "zero window width was accepted")) return 1;
     }
+    {
+        // A Config.toml written by an earlier build still loads: the keys of removed settings (the Wii-era
+        // [controller] / [paths] keys and the [game] table listed in runtime_config.h) are ignored and the
+        // settings around them are read. Stand-in names of every shape (bool, string, int, float, table).
+        std::istringstream input(
+            "[video]\nshow_fps = false\n\n"
+            "[controller]\nrumble = false\nremoved_switch = true\nremoved_choice = \"above\"\n"
+            "removed_level = 5\n\n"
+            "[controller.removed_table]\nx = 0.1\n\n"
+            "[game]\nremoved_scale = 2.0\nremoved_flag = false\n\n"
+            "[paths]\nremoved_root = \"D:/old\"\ndvd_root = \"D:/OPGA/DATA\"\noverlay_roots = [\" D:/Mods \", \"\"]\n");
+        const RuntimeUserConfig config = RuntimeConfigFile::ParseConfig(input, "old-keys.toml");
+        if (!Require(config.showFps == std::optional<bool>{false} &&
+                         config.rumbleEnabled == std::optional<bool>{false} &&
+                         config.dvdRoot == std::optional<std::string>{"D:/OPGA/DATA"} &&
+                         config.overlayRoots == std::vector<std::string>{"D:/Mods"},
+                     "a config with removed keys did not load its remaining settings")) return 1;
+    }
+    {
+        std::istringstream input("[paths]\noverlay_roots = \"A ; ;B\"\n");
+        const RuntimeUserConfig config = RuntimeConfigFile::ParseConfig(input, "overlay-string.toml");
+        if (!Require(config.overlayRoots == std::vector<std::string>{"A", "B"},
+                     "a ';'-separated overlay_roots string was not split")) return 1;
+    }
     if (!SetsFps("[video]\nshow_fps = false\n", "bare key was not replaced")) return 1;
     if (!SetsFps("[video]\n\"show_fps\" = false\n", "basic-quoted key was not replaced")) return 1;
     if (!SetsFps("[video]\n'show_fps'=false\n", "literal-quoted key was not replaced")) return 1;
@@ -99,14 +124,14 @@ int main() {
                  "a document with a duplicate key was rewritten")) return 1;
     if (!Require(!RuntimeConfigFile::UpdateSettingText("[video\nshow_fps = 1\n", "video", "show_fps", "true"),
                  "an unparseable document was rewritten")) return 1;
-    if (!SetsOffset("[controller]\nrumble = true\n\n[controller.wii_accel_offsets]\nx = 0.1\ny = 2\n",
+    if (!SetsOffset("[controller]\nrumble = true\n\n[controller.port_1]\nx = 0.1\ny = 2\n",
                     "key in an existing nested table was not replaced")) return 1;
-    if (!SetsOffset("[controller.wii_accel_offsets]\ny = 2\n", "key was not added to a nested table")) return 1;
+    if (!SetsOffset("[controller.port_1]\ny = 2\n", "key was not added to a nested table")) return 1;
     if (!SetsOffset("[controller]\nrumble = true\n", "missing nested table was not created")) return 1;
-    if (!SetsOffset("[controller.\"wii_accel_offsets\"]\nx = 0.1\n", "quoted nested header was not matched")) return 1;
-    if (!SetsOffset("[controller]\nwii_accel_offsets.y = 2\n", "dotted-key table was not extended")) return 1;
-    if (!SetsOffset("controller.wii_accel_offsets.y = 2\n", "root-level dotted table was not extended")) return 1;
-    if (!Require(!RuntimeConfigFile::UpdateSettingText("controller = \"custom\"\n", "controller.wii_accel_offsets",
+    if (!SetsOffset("[controller.\"port_1\"]\nx = 0.1\n", "quoted nested header was not matched")) return 1;
+    if (!SetsOffset("[controller]\nport_1.y = 2\n", "dotted-key table was not extended")) return 1;
+    if (!SetsOffset("controller.port_1.y = 2\n", "root-level dotted table was not extended")) return 1;
+    if (!Require(!RuntimeConfigFile::UpdateSettingText("controller = \"custom\"\n", "controller.port_1",
                                                        "x", "0.5"),
                  "a scalar was replaced by a table")) return 1;
     {

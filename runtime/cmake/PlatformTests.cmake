@@ -117,12 +117,6 @@ if(TARGET aurora_card)
     set_tests_properties(opga_card_bridge_tests PROPERTIES TIMEOUT 60)
 endif()
 
-add_executable(opga_nand_guest_path_tests "${MKW_TEST_RUNTIME_DIR}/tests/nand_guest_path_tests.cpp")
-target_include_directories(opga_nand_guest_path_tests PRIVATE "${MKW_TEST_RUNTIME_DIR}/include")
-target_compile_features(opga_nand_guest_path_tests PRIVATE cxx_std_17)
-add_test(NAME opga_nand_guest_path_tests COMMAND opga_nand_guest_path_tests)
-
-add_executable(opga_nand_settings_tests "${MKW_TEST_RUNTIME_DIR}/tests/nand_settings_tests.cpp")
 find_package(Threads REQUIRED)
 target_link_libraries(opga_memory_access_tests PRIVATE Threads::Threads)
 target_link_libraries(opga_runtime_config_tests PRIVATE Threads::Threads)
@@ -132,6 +126,11 @@ target_include_directories(opga_host_file_tests PRIVATE "${MKW_TEST_RUNTIME_DIR}
 target_compile_features(opga_host_file_tests PRIVATE cxx_std_17)
 target_link_libraries(opga_host_file_tests PRIVATE Threads::Threads)
 add_test(NAME opga_host_file_tests COMMAND opga_host_file_tests)
+
+add_executable(opga_dvd_gamecube_tests "${MKW_TEST_RUNTIME_DIR}/tests/dvd_gamecube_tests.cpp")
+target_include_directories(opga_dvd_gamecube_tests PRIVATE "${MKW_TEST_RUNTIME_DIR}/include")
+target_compile_features(opga_dvd_gamecube_tests PRIVATE cxx_std_17)
+add_test(NAME opga_dvd_gamecube_tests COMMAND opga_dvd_gamecube_tests)
 
 add_executable(opga_system_bridge_tests
     "${MKW_TEST_RUNTIME_DIR}/tests/system_bridge_tests.cpp"
@@ -150,7 +149,6 @@ if(MKW_PLATFORM_WINDOWS)
     target_link_libraries(opga_host_file_recovery_tests PRIVATE advapi32)
     add_test(NAME opga_host_file_recovery_tests COMMAND opga_host_file_recovery_tests)
 endif()
-
 
 add_executable(opga_runtime_config_io_tests "${MKW_TEST_RUNTIME_DIR}/tests/runtime_config_io_tests.cpp")
 target_include_directories(opga_runtime_config_io_tests PRIVATE
@@ -251,26 +249,6 @@ target_compile_features(opga_audio_backend_ownership_tests PRIVATE cxx_std_20)
 add_test(NAME opga_audio_backend_ownership_tests COMMAND opga_audio_backend_ownership_tests)
 set_target_properties(opga_audio_backend_ownership_tests PROPERTIES UNITY_BUILD OFF)
 add_test(NAME opga_windows_seh_order_tests COMMAND "${CMAKE_COMMAND}" "-DSEH_SOURCE=${MKW_TEST_RUNTIME_DIR}/src/main.cpp" -P "${MKW_TEST_RUNTIME_DIR}/tests/windows_seh_order_tests.cmake")
-
-target_link_libraries(opga_nand_settings_tests PRIVATE Threads::Threads)
-target_include_directories(opga_nand_settings_tests PRIVATE "${MKW_TEST_RUNTIME_DIR}/include")
-target_compile_features(opga_nand_settings_tests PRIVATE cxx_std_17)
-add_test(NAME opga_nand_settings_tests COMMAND opga_nand_settings_tests)
-
-add_executable(opga_sc_serial_tests "${MKW_TEST_RUNTIME_DIR}/tests/sc_serial_tests.cpp")
-target_include_directories(opga_sc_serial_tests PRIVATE "${MKW_TEST_RUNTIME_DIR}/include")
-target_compile_features(opga_sc_serial_tests PRIVATE cxx_std_17)
-add_test(NAME opga_sc_serial_tests COMMAND opga_sc_serial_tests)
-
-# The emulated Bluetooth controller is pure host code.
-add_executable(opga_bluetooth_controller_tests
-    "${MKW_TEST_RUNTIME_DIR}/tests/bluetooth_controller_tests.cpp"
-    "${MKW_TEST_RUNTIME_DIR}/src/hle/bluetooth/bt_controller.cpp"
-    "${MKW_TEST_RUNTIME_DIR}/src/hle/bluetooth/bt_remote_link.cpp"
-    "${MKW_TEST_RUNTIME_DIR}/src/hle/bluetooth/bt_sdp.cpp")
-target_include_directories(opga_bluetooth_controller_tests PRIVATE "${MKW_TEST_RUNTIME_DIR}/include")
-target_compile_features(opga_bluetooth_controller_tests PRIVATE cxx_std_20)
-add_test(NAME opga_bluetooth_controller_tests COMMAND opga_bluetooth_controller_tests)
 
 # HostContext deliberately keeps the platform-specific context primitive out
 # of fiber_manager.cpp. Exercise the Linux libco handoff directly so future

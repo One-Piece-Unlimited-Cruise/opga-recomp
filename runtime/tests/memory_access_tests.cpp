@@ -1,7 +1,6 @@
 #include "memory.h"
 #include "guest_flat_memory.h"
 #include "hle/gc_di_regs.h"
-#include "hle/hollywood_gpio.h"
 #include "isa/ppc_isa_float.h"
 #include "isa/ppc_isa_fpenv.h"
 #include "system_bridge.h"
@@ -17,8 +16,6 @@
 
 void SystemBridge::DumpCpuState(const CpuContext*) {}
 void ShowRuntimeFatalPopup(std::string_view, std::string_view) noexcept { std::abort(); }
-bool HollywoodGpio_Read32(uint32_t, uint32_t&) { return false; }
-bool HollywoodGpio_Write32(uint32_t, uint32_t) { return false; }
 extern "C" void GX_HLE_FIFO_WriteFloat(float) { std::abort(); }
 extern "C" void GX_HLE_FIFO_Write32(uint32_t) { std::abort(); }
 extern "C" void GX_HLE_FIFO_Write16(uint16_t) { std::abort(); }
@@ -28,8 +25,11 @@ namespace {
 constexpr size_t kBankSize = 2 * MemoryInline::kPageSize + 0x1000;
 constexpr uint32_t kSmallBase = 0xE0000000u;
 constexpr uint32_t kTopBase = 0xFFFF0000u;
-constexpr std::array<uint32_t, 6> kBanks{
-    0u, 0x80000000u, 0xC0000000u, 0x10000000u, 0x90000000u, 0xD0000000u};
+// The GameCube's MEM1 windows: physical, cached, uncached (one backing store).
+constexpr std::array<uint32_t, 3> kBanks{
+    Memory::kMem1PhysicalBase, Memory::kMem1CachedBase, Memory::kMem1UncachedBase};
+// Where a Wii maps its second RAM bank (physical, cached, uncached): a GameCube has nothing there.
+constexpr std::array<uint32_t, 3> kNoRamBanks{0x10000000u, 0x90000000u, 0xD0000000u};
 
 void Require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
@@ -112,14 +112,16 @@ void TestRanges() {
     }
     Require(rejected, "GetPointer did not reject the overflowing range");
 
-    for (size_t bank = 0; bank < 2; ++bank) {
-        const uint32_t physical = bank == 0 ? 0u : 0x10000000u;
-        const uint32_t value = 0x12345678u + static_cast<uint32_t>(bank);
-        Memory::Write32(physical + 0x100, value);
-        Require(Memory::Read32(physical + 0x80000100u) == value &&
-                Memory::Read32(physical + 0xC0000100u) == value,
+    {
+        const uint32_t value = 0x12345678u;
+        Memory::Write32(0x100u, value);
+        Require(Memory::Read32(Memory::kMem1CachedBase + 0x100u) == value &&
+                Memory::Read32(Memory::kMem1UncachedBase + 0x100u) == value,
                 "cached/uncached aliases lost coherence");
     }
+    for (uint32_t base : kNoRamBanks)
+        Require(!Memory::Contains(base, 1) && !Memory::Contains(base + 0x100u, 4),
+                "an address outside MEM1 resolved as guest RAM");
 
     Require(MemoryInline::ResolveRangeHost(0u, 0, 0, true, false) == nullptr,
             "resolved range accepted zero length");
@@ -336,6 +338,41 @@ void TestGameCubePiResetSwitch() {
     Require(blocked, "a PI INTSR write was accepted");
 }
 
+// The shipped map is MEM1's three windows plus the locked cache and nothing else.
+void TestGameCubeDefaults() {
+    const auto config = Memory::Config::GameCubeDefaults();
+    Require(config.regions.size() == 4, "GameCubeDefaults is not MEM1 x3 + the locked cache");
+    for (const auto& region : config.regions) {
+        const uint32_t base = region.baseAddress;
+        const bool mem1 = (base == Memory::kMem1PhysicalBase || base == Memory::kMem1CachedBase ||
+                           base == Memory::kMem1UncachedBase) &&
+                          region.sizeBytes == Memory::kMem1Size;
+        const bool lockedCache = base == Memory::kLockedCacheBase && region.sizeBytes >= Memory::kLockedCacheSize;
+        Require(mem1 || lockedCache, "GameCubeDefaults maps a region outside MEM1 and the locked cache");
+    }
+}
+
+// Only the GameCube registers at 0xCC00xxxx answer; the rest of the 32 MiB MMIO window (where a Wii has its
+// second register block) is blocked like any unimplemented device.
+void TestGameCubeRegisterWindow() {
+    for (uint32_t address : {0xCD8000C0u, 0xCC800000u}) {
+        bool blocked = false;
+        try {
+            (void)Memory::Read32(address);
+        } catch (const Memory::AccessViolation&) {
+            blocked = true;
+        }
+        Require(blocked, "an MMIO read outside the GameCube registers was answered");
+        blocked = false;
+        try {
+            Memory::Write32(address, 0x1u);
+        } catch (const Memory::AccessViolation&) {
+            blocked = true;
+        }
+        Require(blocked, "an MMIO write outside the GameCube registers was accepted");
+    }
+}
+
 void TestGameCubeViDtvStatus() {
     Require(Memory::Read16(0xCC00206Eu) == 0u, "VI DTV status was not the NTSC-U retail value 0");
     bool blocked = false;
@@ -352,8 +389,9 @@ int main(int argc, char** argv) {
         Memory::Init(TestConfig());
         const std::string_view selection = argc > 1 ? argv[1] : "all";
         Require(selection == "all" || selection == "ranges" || selection == "single-loads" ||
-                    selection == "deferred-endpoint" || selection == "gc-di" || selection == "gc-vi" || selection == "gc-pi",
-                "expected all, ranges, single-loads, deferred-endpoint, gc-di, gc-vi or gc-pi");
+                    selection == "deferred-endpoint" || selection == "gc-di" || selection == "gc-vi" ||
+                    selection == "gc-pi" || selection == "gc-map",
+                "expected all, ranges, single-loads, deferred-endpoint, gc-di, gc-vi, gc-pi or gc-map");
         if (selection == "all" || selection == "ranges") {
             TestRanges();
             TestWritableRanges();
@@ -365,6 +403,10 @@ int main(int argc, char** argv) {
         if (selection == "all" || selection == "gc-di") TestGameCubeDiRegisters();
         if (selection == "all" || selection == "gc-vi") TestGameCubeViDtvStatus();
         if (selection == "all" || selection == "gc-pi") TestGameCubePiResetSwitch();
+        if (selection == "all" || selection == "gc-map") {
+            TestGameCubeDefaults();
+            TestGameCubeRegisterWindow();
+        }
         Memory::Reset();
         return 0;
     } catch (const std::exception& error) {
