@@ -452,6 +452,34 @@ Memory::AccessViolation::AccessViolation(uint32_t address, size_t length, std::s
       length_(length),
       reason_(reason) {}
 
+Memory::Config Memory::Config::GameCubeDefaults() {
+    // A GameCube has 24 MiB of MEM1 and no MEM2 (its 16 MiB of ARAM is not CPU-addressable; aurora's AR / ARQ own
+    // it). Physical / cached / uncached views of MEM1, then the locked cache, as in WiiDefaults.
+    Config config;
+    config.regions.push_back(RegionConfig{
+        .name = "MEM1_PHYS",
+        .baseAddress = Memory::kMem1PhysicalBase,
+        .sizeBytes = Memory::kMem1Size,
+    });
+    config.regions.push_back(RegionConfig{
+        .name = "MEM1",
+        .baseAddress = Memory::kMem1CachedBase,
+        .sizeBytes = Memory::kMem1Size,
+    });
+    config.regions.push_back(RegionConfig{
+        .name = "MEM1_UNCACHED",
+        .baseAddress = Memory::kMem1UncachedBase,
+        .sizeBytes = Memory::kMem1Size,
+    });
+    constexpr size_t lcSize = MemoryInline::kPageSize + 4096u;
+    config.regions.push_back(RegionConfig{
+        .name = "LOCKED_CACHE",
+        .baseAddress = 0xE0000000,
+        .sizeBytes = lcSize,
+    });
+    return config;
+}
+
 Memory::Config Memory::Config::WiiDefaults() {
     // Physical / cached / uncached views of MEM1 and MEM2, then the locked cache.
     Config config;

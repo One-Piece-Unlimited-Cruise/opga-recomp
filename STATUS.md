@@ -45,8 +45,8 @@ its `/*mkw:…*/` origin. None of them is evidence for OPGA.
 |---|---|---|
 | M0 | Scaffold: identity, manifest, function map, aurora for GameCube | done (2026-12-12) |
 | M1 | `rebind`: runtime SDK bindings re-pointed at GOQEAF, `check-bindings.mjs` clean | first pass done (2026-12-12): 103/103 bindings ok; 107 TODO addresses and 251 unbound registrations open |
-| M2 | Translate + compile + link with the GameCube aurora set | done (2026-12-12): `opga-recomp.exe` links; not run yet |
-| M3 | Wii-only runtime layers replaced (memory map, boot globals, DVD, IOS / NAND / SC / ES / WPAD / BT / WC24 off) | open |
+| M2 | Translate + compile + link with the GameCube aurora set | done (2026-12-12): `opga-recomp.exe` links and starts |
+| M3 | Wii-only runtime layers replaced (memory map, boot globals, DVD, IOS / NAND / SC / ES / WPAD / BT / WC24 off) | memory map, boot globals and time base done (2026-12-12); DVD, IOS / NAND / SC / WPAD / BT / WC24 open |
 | M4 | Boot to `main` (OSInit, `[opga] milestone main`) | open |
 | M5 | First GX frame, VI | open |
 | M6 | GameCube controller through PAD (aurora::pad), keyboard / mouse mapping | open |
@@ -102,25 +102,50 @@ objects (`CARDInit` / `ARInit` are not in the exe; `PADRead` is). The executable
 directory configured with `-DMKW_BUILD_PRODUCTS=OFF` keeps that in its cache; `build.ps1 -Stage configure` does not
 reset it (`cmake -DMKW_BUILD_PRODUCTS=ON build/native` does).
 
+**GameCube memory map and boot globals (2026-12-12).**
+- `Memory::Config::GameCubeDefaults()` (`memory.cpp`): MEM1 physical / cached / uncached plus the locked cache; no MEM2.
+  `SystemBridge::Initialize` uses it.
+- `SeedLowMemDefaults` writes the GameCube boot block: game code, maker `AF` disc 0, disc magic `0xC2339F3D`, boot
+  magic `0x0D15EA5E`, BootInfo version 1, memory size 24 MiB, console type 3 (`OS_CONSOLE_RETAIL3`), TV format, arena
+  `0x8040E4A0`-`0x817F0000`, bus / CPU clock 162 / 486 MHz. The Wii IOS / MEM2 / IPC entries are gone.
+- The runtime DVD FST reservation moved to the top of MEM1 (`0x817F0000`, 64 KiB); the arena ends below it.
+- `timebase_contract.h`: the GameCube bus clock, 162 MHz, so the time base is 40.5 MHz (81 ticks / 2000 ns); it was
+  the Wii's 243 MHz.
+- `OSGetConsoleType` HLE returns 3 (was the Wii's 0x21). The GX texture write hooks no longer need MEM2 (they used to
+  stay off without it, and probing it faulted).
+- `kDefaultEntryAddress` is GOQEAF `__start` 0x80003154 (was OPUA's 0x8000403C); the `.ctors` comment cites GOQEAF's
+  `__init_cpp` 801FDA44.
+
+**First run (2026-12-12).** `tools/run.ps1 -Seconds 20 -Headless`: the runtime maps 4 regions, seeds the boot block
+("GameCube low memory: MEM1 24 MB, arena 0x8040E4A0 - 0x817F0000, FST reserve 0x817F0000, console type 0x3"), loads
+the DOL sections at the GOQEAF addresses and starts translated `__start`. OS init runs into the bound
+`__OSInterruptInit` (801FA2B4) and `__OSInitAudioSystem` (801F67C0) HLEs, called from OSInit (801F56D8), which still
+read MKWii globals: poison accesses at `0xF03868F8` (`kInterruptHandlerTablePtrAddr`, `os_internal.h`) and
+`0xF0386608`..`0xF0386624` (`kDspInitializedAddr` and neighbours, `ax_internal.h`), logged and survived. The run then
+stops on "MMIO read blocked (non-GPU)" at `0xCC003024`: GOQEAF's `DVDLowReset` (801FEF68, called by the `DVDReset`-
+shaped 80201CB0) resets the drive through the PI / DI registers, a GameCube path the Wii runtime never needed.
+
 ## Current blocker
 
-The first run (M3 / M4) has not been tried: the runtime still sets up the Wii memory map, low-memory globals and the
-IOS / NAND layer, so the next step is the GameCube memory map and boot globals, then `tools/run.ps1 -Seconds 20`.
+`DVDLowReset` (801FEF68) / `DVDReset` (80201CB0) touch the DI (`0xCC006000`, `0xCC006004`) and PI reset
+(`0xCC003024`) registers; the runtime blocks non-GPU MMIO. They need a DVD HLE (a no-op reset that reports success to
+the DVD state the game keeps at `r13-0x74C8`..`r13-0x74D0`), as part of the GameCube DVD layer.
 
 ## Next steps
 
-1. `tools/run.ps1 -Seconds 20 -Headless` once the GameCube memory map is in (step 6); read `build/logs/run.log`.
-2. The bound `OSCreateThread` HLE (`os_thread.cpp`) still has `OPGA_TODO` uses at lines 322-323 (MKWii 80347130 /
+1. DVD layer for GameCube: HLE `DVDLowReset` / `DVDReset` (no MMIO), check `DVDLowRead` / `DVDLowSeek` / `DVDLowInquiry`
+   / `DVDLowReadDiskID` (bound by name) against GOQEAF's DI-register versions, and serve `data/extract` (`sys/`, `files/`).
+2. Rebind the OS / AX globals the bound HLEs still use as `OPGA_TODO` (`kInterruptHandlerTablePtrAddr` in
+   `os_internal.h`, `kDspInitializedAddr` and neighbours in `ax_internal.h`): find GOQEAF's addresses in
+   `__OSInterruptInit` 801FA2B4 and `__OSInitAudioSystem` 801F67C0, add `rebind_overrides.tsv` rows.
+3. The bound `OSCreateThread` HLE (`os_thread.cpp`) still has `OPGA_TODO` uses at lines 322-323 (MKWii 80347130 /
    80385AA8): their `Memory::Contains` guard skips them, so it never runs GOQEAF's slow path (`*(0x80364A50) != 0`:
    SRR1 |= 0x900, the FPU flag at +0x1A2, FPRs filled with -1); it also writes 0 where the game writes 0xFFFFFFFF.
-3. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
+4. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
    resolve the remaining OS / VI / DVD / GX / AX TODO rows (one `opga-recomp` rebind batch per library,
    `rebind_overrides.tsv` rows citing GOQEAF instructions).
-4. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
-5. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
-6. Memory map for GameCube in `memory.cpp` / `system_bridge.cpp`: no MEM2 / MEM2_PHYS / IOS regions, GameCube low-memory
-   globals (`0x80000000` disc id with magic `0xC2339F3D` at `+0x1C`, console type, arena, bus / CPU clocks). The DVD
-   layer reads `data/extract` (`sys/`, `files/`), and the Wii-only `DVDLowReadDiskID` path (IOS `/dev/di`) is replaced.
+5. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
+6. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
 7. Port the input layer: `hle/input/pad.cpp` routes PADRead to aurora's PAD (aurora::pad), with the keyboard / mouse
    bindings of `input_bindings` mapped to the GameCube controller.
 8. Port saves: CARD HLE onto aurora::card (GCI folder per game under the user data folder).
@@ -134,7 +159,7 @@ None.
 <!-- metrics:begin (tools/status.mjs) -->
 ```json
 {
-  "measured": "2026-12-12T12:17:40.212Z",
+  "measured": "2026-12-12T12:25:53.242Z",
   "mapStarts": 10963,
   "mapNamed": 553,
   "mapSdkNamed": 506,
@@ -144,10 +169,14 @@ None.
   "translatedFunctions": 11061,
   "translateOk": true,
   "compileErrors": 0,
-  "compileLastLine": "[546/547] Linking CXX executable opga-recomp.exe",
+  "compileLastLine": "[22/23] Linking CXX executable opga-recomp.exe",
   "executables": [
     "opga-recomp.exe"
-  ]
+  ],
+  "runMilestones": [
+    "M2 guest code ran OSInit"
+  ],
+  "runFatal": "FATAL: Memory access violation at 0xF03868F8 (+0x4) :: no mapped region :: OPGA_TODO poison = unported MKWii 0x803868F8 (see projects/opga/rebind_report.md)"
 }
 ```
 <!-- metrics:end -->

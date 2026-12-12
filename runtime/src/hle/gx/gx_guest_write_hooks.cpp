@@ -55,6 +55,8 @@ void GuestWriteNotifyHook(const void* hostPtr, size_t size) noexcept {
 
 GuestRamAlias ResolveAlias(uint32_t guestBase, size_t size) noexcept {
     try {
+        // A GameCube has no MEM2: skip banks that are not mapped instead of faulting on them.
+        if (!Memory::Contains(guestBase, 1)) return {};
         if (const void* host = Memory::GetPointer(guestBase, 1)) {
             return {host, static_cast<uint64_t>(size), guestBase};
         }
@@ -68,8 +70,9 @@ GuestRamAlias ResolveAlias(uint32_t guestBase, size_t size) noexcept {
 void InstallAuroraHooks() {
     g_aliases[0] = ResolveAlias(Memory::kMem1CachedBase, Memory::kMem1Size);
     g_aliases[1] = ResolveAlias(Memory::kMem2CachedBase, Memory::kMem2Size);
-    if (g_aliases[0].hostBase == nullptr || g_aliases[1].hostBase == nullptr) {
-        // Without both banks a host pointer cannot be classified, so leaving the
+    // A GameCube has no MEM2: its alias stays empty and HostRangeToGuest never matches it.
+    if (g_aliases[0].hostBase == nullptr) {
+        // Without MEM1 a host pointer cannot be classified, so leaving the
         // hooks uninstalled is the only safe answer: aurora then digests every
         // source on every validation, exactly as it did before.
         RT_LOGF(RT_TAG_GX,

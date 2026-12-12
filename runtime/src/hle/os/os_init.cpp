@@ -114,14 +114,13 @@ extern "C" uint32_t OS____InitMemoryProtection_801a7dfc(uint32_t r3, uint32_t r4
 
 PPC_NATIVE_OVERRIDE(801FAC88 /*mkw:801A7DFC*/, OS____InitMemoryProtection_801a7dfc, uint32_t, (uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6, uint32_t r7, uint32_t r8), (r3, r4, r5, r6, r7, r8));
 
-// OSGetConsoleType: always a retail console. The game's own function would return 0x21 for the seeded
-// retail Hollywood revision 0x11 and 64 MiB MEM2 (0x80003138 / 0x80003118); the dev-kit bit 0x10000000 only switches
-// ReportOSInfo's text, the UART init (its output is HLE'd anyway) and a dev-only branch of the OSLaunchTitle
-// path (vault entities/main-dol-layout).
+// OSGetConsoleType: always a retail console. GOQEAF's own function (801F5674) returns BootInfo consoleType
+// (0x8000002C, seeded by system_bridge.cpp) and 0x10000002 (a dev kit) when that is 0. A production GameCube is
+// OS_CONSOLE_RETAIL3 (0x00000003, aurora include/dolphin/os.h); the Wii recompilations returned 0x21.
 extern "C" uint32_t OS__GetConsoleType_8019f33c(uint32_t /*r4*/, uint32_t /*r5*/, uint32_t /*r6*/,
                                                 uint32_t /*r7*/, uint32_t /*r8*/, uint32_t /*r31*/)
 {
-    constexpr uint32_t kRetailConsoleType = 0x00000021u;
+    constexpr uint32_t kRetailConsoleType = 0x00000003u;  // OS_CONSOLE_RETAIL3
     static std::atomic<bool> logged{false};
     if (!logged.exchange(true)) {
         RT_LOG(RT_TAG_OS) << "OSGetConsoleType: returning 0x" << std::hex << kRetailConsoleType << std::dec

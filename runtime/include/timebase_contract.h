@@ -5,22 +5,24 @@
 
 namespace TimeBaseContract {
 
-// Broadway's time base runs at one quarter of the 243 MHz Wii bus clock.
+// Gekko's time base runs at one quarter of the 162 MHz GameCube bus clock
+// (the Wii's Broadway runs at 243 MHz; this runtime came from the Wii recompilations).
 // Reduced against one billion nanoseconds per second, that is exactly
-// 243 time-base ticks per 4000 nanoseconds (60.75 MHz).
-inline constexpr uint64_t kBusClockHz = 243'000'000u;
+// 81 time-base ticks per 2000 nanoseconds (40.5 MHz). The guest reads the same
+// bus clock from __OSBusClock (0x800000F8), which system_bridge.cpp seeds from here.
+inline constexpr uint64_t kBusClockHz = 162'000'000u;
 inline constexpr uint64_t kTimeBaseDivider = 4u;
 inline constexpr uint64_t kTicksPerSecond = kBusClockHz / kTimeBaseDivider;
 inline constexpr uint64_t kNanosecondsPerSecond = 1'000'000'000u;
-inline constexpr uint64_t kTickRatioNumerator = 243u;
-inline constexpr uint64_t kTickRatioDenominator = 4'000u;
+inline constexpr uint64_t kTickRatioNumerator = 81u;
+inline constexpr uint64_t kTickRatioDenominator = 2'000u;
 
-static_assert(kTicksPerSecond == 60'750'000u);
+static_assert(kTicksPerSecond == 40'500'000u);
 static_assert(kTicksPerSecond * kTickRatioDenominator ==
               kNanosecondsPerSecond * kTickRatioNumerator);
 
 // Split the rational conversion around the division so the intermediate
-// product cannot overflow. The result is floor(nanoseconds * 243 / 4000).
+// product cannot overflow. The result is floor(nanoseconds * 81 / 2000).
 constexpr uint64_t NanosecondsToTicks(uint64_t nanoseconds) noexcept
 {
     return (nanoseconds / kTickRatioDenominator) * kTickRatioNumerator +

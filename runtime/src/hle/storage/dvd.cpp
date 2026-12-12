@@ -98,7 +98,7 @@ static constexpr int32_t kDvdFatalError = -3;
 
 extern "C" void DVDInit_8015EA1C();
 
-// This MEM2 region is reserved at startup for the published FST.
+// This guest region (top of MEM1) is reserved at startup for the published FST.
 extern "C" uint32_t g_dvdFstReservedBase;
 extern "C" uint32_t g_dvdFstReservedSize;
 
@@ -731,7 +731,7 @@ static void BuildAndPublishRuntimeFst() {
 
     RT_LOG(RT_TAG_DVD) << "published " << image.entries.size() << " FST entries ("
               << image.bytes.size() << " bytes) at 0x" << std::hex << fstAddress
-              << " inside the boot-time MEM2 reservation" << std::dec << std::endl;
+              << " inside the boot-time FST reservation" << std::dec << std::endl;
 
     if (const char* dumpPath = std::getenv("MKW_DUMP_FST")) {
         std::ofstream dump(dumpPath, std::ios::binary);

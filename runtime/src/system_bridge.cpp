@@ -308,7 +308,8 @@ void DumpGuestCrashHints(std::ostream& os, const CpuContext* cpu) {
 } // namespace
 
 void SystemBridge::Initialize() {
-    const auto memoryConfig = Memory::Config::WiiDefaults();
+    // OPGA is a GameCube game: MEM1 only (memory.cpp GameCubeDefaults).
+    const auto memoryConfig = Memory::Config::GameCubeDefaults();
     Memory::Init(memoryConfig);
 
     SeedLowMemDefaults(memoryConfig);
@@ -332,10 +333,10 @@ void SystemBridge::Initialize() {
     // These set up vtables and other critical infrastructure
     RT_LOG(RT_TAG_RUNTIME) << "Running static constructors for main DOL..." << std::endl;
 
-    // OPUA: __start (8000403c) -> __init_user (8018f170, bl at 80004194) -> __init_cpp (8018f190) walks .ctors
-    // (0x8034A120 = data2, 0x140 bytes; lis/subi at 8018f1a0) itself, so the runtime must not construct the DOL's
-    // statics a second time. /*uc2:8050DC00*/
-    const uint32_t dolCtorStart = 0x8034A120u;
+    // GOQEAF: __init_user (801fda24) -> __init_cpp (801fda44) walks .ctors (0x802E66A0 = data2, 0x20 bytes;
+    // lis/addi at 801fda54) itself, so the runtime must not construct the DOL's statics a second time (the loop
+    // below has an empty range on purpose).
+    const uint32_t dolCtorStart = 0x802E66A0u;
     const uint32_t dolCtorEnd = dolCtorStart;
 
     int dolCount = 0;
@@ -429,16 +430,14 @@ void SystemBridge::DumpCrashHeuristics(std::ostream& os, const CpuContext* cpu,
     }
 }
 
-// MEM2 space reserved at startup for the runtime FST.
+// Guest space reserved at startup for the runtime FST (top of MEM1 on a GameCube).
 extern "C" uint32_t g_dvdFstReservedBase = 0;
 extern "C" uint32_t g_dvdFstReservedSize = 0;
 
 void SystemBridge::SeedLowMemDefaults(const Memory::Config& config) {
 
     const auto* mem1Region = FindRegionConfig(config, "MEM1");
-    const auto* mem2Region = FindRegionConfig(config, "MEM2");
     const uint32_t mem1Size = mem1Region ? static_cast<uint32_t>(mem1Region->sizeBytes) : 0;
-    const uint32_t mem2Size = mem2Region ? static_cast<uint32_t>(mem2Region->sizeBytes) : 0;
 
     struct SeedEntry {
         uint32_t address;
@@ -449,77 +448,37 @@ void SystemBridge::SeedLowMemDefaults(const Memory::Config& config) {
 
     std::vector<SeedEntry> entries;
     const uint32_t kMem1ArenaLoDefault = ::GuestRegion::CurrentFacts().mem1ArenaLo;
-    uint32_t mem1ArenaHiDefault = 0x817f0520u;
     constexpr uint32_t kBusClockHz =
         static_cast<uint32_t>(TimeBaseContract::kBusClockHz);
-    constexpr uint32_t kCpuClockHz = kBusClockHz * 3u;
-    // Mario Kart Wii boots under IOS36. These are the IOS kernel values that
-    // Dolphin exposes in low memory for IOS36 (VersionInfo.cpp). SDK helpers
-    // read them through the 0xC0000000 MEM1 alias.
-    // OPUA: the disc TMD system version is 0x0000000100000015 (IOS21; wit dump of data/opga.iso). The values are
-    // Dolphin's IOS21 row (VersionInfo.cpp: version 0x15040f, date 0x030110). OPUA reads them in the OSInit
-    // banner (8018352c at 801836d4) and in __OSGetIOSRev 80182e54 (0xC0003140 / 0xC0003144); the OSInit tail 8018e8ec
-    // registers the network shutdown, suspends WiiConnect24 and syncs the network time only when the IOS major byte is
-    // > 4 and != 9 (IOS21 passes). Nothing in the DOL reads 0x80003188, so there is no UC2-style ERROR #002 IOS check.
-    // /*uc2: 0x0035161F IOS53*/
-    constexpr uint32_t kIos36Version = 0x0015040Fu;  // IOS21 (name kept for the upstream diff)
-    constexpr uint32_t kIos36Date = 0x00030110u;
+    constexpr uint32_t kCpuClockHz = kBusClockHz * 3u;  // Gekko 486 MHz
 
-    constexpr uint32_t kMem2LoFloor = 0x90000800u;
-    // Reserve enough guest memory for the runtime-built DVD FST.
-    constexpr uint32_t kDvdFstReserveSize = 0x200000u;
-    // 128 KiB for IPC immediately below a 128 KiB IOS-owned block, both at the
-    // top of MEM2 (the layout of Dolphin's RAM override).
-    constexpr uint32_t kIPCArenaSize = 0x20000u;
-    constexpr uint32_t kIosReservedSize = 0x20000u;
-
-    // The boot code exposes the current disc ID in low memory before DVDInit,
-    // and OSGetAppGamename reads the app code mirrors at 0x80003180/0x80003194.
+    // GameCube low-memory boot block (the OSBootInfo at 0x80000000 that the IPL / apploader leave behind; GOQEAF's
+    // OSInit and OSGetConsoleType read it through the BootInfo pointer at r13-0x75B0). The disc header part is
+    // boot.bin of GOQEAF (vault entities/disc-layout).
     entries.push_back({0x80000000u, ::GuestRegion::CurrentFacts().gameCode, "Disc game code"});
-    entries.push_back({0x80000004u, 0x41460100u, "Disc maker/id"});  // OPUA: maker "AF" (boot.bin GOQEAF) + disc 1
-    entries.push_back({0x80003180u, ::GuestRegion::CurrentFacts().gameCode, "OS app game code"});
-    entries.push_back({0x80003194u, ::GuestRegion::CurrentFacts().gameCode, "OS app gamename"});
-    // Seed OS clock values used by SDK timing helpers (OSBusClock/OSClock).
-    entries.push_back({0x800000F8u, kBusClockHz, "__OSBusClock"});
-    entries.push_back({0x800000FCu, kCpuClockHz, "__OSClock"});
-    entries.push_back({0x80003140u, kIos36Version, "IOS36 version"});
-    entries.push_back({0x80003144u, kIos36Date, "IOS date"});
-    entries.push_back({0x80003188u, kIos36Version, "title IOS (apploader; Wii only, OPUA ran IOS21)"});
+    entries.push_back({0x80000004u, 0x41460000u, "Disc maker/id", true});  // maker "AF", disc 0, version 0 (boot.bin GOQEAF)
+    entries.push_back({0x8000001Cu, 0xC2339F3Du, "GameCube disc magic", true});
+    entries.push_back({0x80000020u, 0x0D15EA5Eu, "Boot magic (booted by the IPL)", true});
+    entries.push_back({0x80000024u, 0x00000001u, "BootInfo version", true});
+    entries.push_back({0x8000002Cu, 0x00000003u, "Console type (OS_CONSOLE_RETAIL3)", true});
+    entries.push_back({0x800000CCu, ::GuestRegion::CurrentFacts().viTvFormat, "VI TV format", true});
+    // Seed OS clock values used by SDK timing helpers (OSBusClock/OSClock): 162 / 486 MHz on a GameCube.
+    entries.push_back({0x800000F8u, kBusClockHz, "__OSBusClock", true});
+    entries.push_back({0x800000FCu, kCpuClockHz, "__OSClock", true});
 
     if (mem1Size != 0) {
         const uint32_t mem1End = Memory::kMem1CachedBase + mem1Size;
-        entries.push_back({0x80000028u, mem1Size, "Legacy MEM1 size", true});
-        entries.push_back({0x80000030u, kMem1ArenaLoDefault, "Legacy MEM1 arena lo", true});
-        entries.push_back({0x80000034u, mem1ArenaHiDefault, "Legacy MEM1 arena hi", true});
-        entries.push_back({0x800000F0u, mem1Size, "Legacy simulated MEM1 size", true});
-        entries.push_back({0x80003100u, mem1Size, "Physical MEM1 size", true});
-        entries.push_back({0x80003104u, mem1Size, "Simulated MEM1 size", true});
-        entries.push_back({0x80003108u, mem1End, "MEM1 end", true});
-        entries.push_back({0x8000310Cu, kMem1ArenaLoDefault, "MEM1 arena lo", true});
-        entries.push_back({0x80003110u, mem1ArenaHiDefault, "MEM1 arena hi", true});
-    }
-
-    if (mem2Size != 0) {
-        const uint32_t physicalMem2End = Memory::kMem2CachedBase + mem2Size;
-        const uint32_t iosReservedLo = physicalMem2End - kIosReservedSize;
-        const uint32_t mem2End = iosReservedLo;
-        const uint32_t ipcBufHi = mem2End;
-        const uint32_t ipcBufLo = ipcBufHi - kIPCArenaSize;
-        // Reserve FST memory before guest code can use this part of the arena.
+        // The runtime-built DVD FST goes at the top of MEM1, where the apploader puts the disc FST on a GameCube;
+        // the OS arena ends below it. GOQEAF's own FST is 0xAA bytes (boot.bin 0x428); the reservation leaves room
+        // for the runtime's rebuilt one.
+        constexpr uint32_t kDvdFstReserveSize = 0x10000u;
         g_dvdFstReservedSize = kDvdFstReserveSize;
-        g_dvdFstReservedBase = ipcBufLo - kDvdFstReserveSize;
-        const uint32_t mem2ArenaHi = g_dvdFstReservedBase;
-
-        entries.push_back({0x80003118u, mem2Size, "Physical MEM2 size", true});
-        entries.push_back({0x8000311Cu, mem2Size, "Simulated MEM2 size", true});
-        entries.push_back({0x80003120u, mem2End, "MEM2 end", true});
-        entries.push_back({0x80003124u, kMem2LoFloor, "MEM2 arena lo", true});
-        entries.push_back({0x80003128u, mem2ArenaHi, "MEM2 arena hi", true});
-        entries.push_back({0x80003130u, ipcBufLo, "IPC Buffer lo", true});
-        entries.push_back({0x80003134u, ipcBufHi, "IPC Buffer hi", true});
-        entries.push_back({0x80003138u, 0x00000011u, "Hollywood revision (retail)", true});
-        entries.push_back({0x80003148u, iosReservedLo, "IOS reserved lo", true});
-        entries.push_back({0x8000314Cu, physicalMem2End, "IOS reserved hi", true});
+        g_dvdFstReservedBase = mem1End - kDvdFstReserveSize;
+        const uint32_t mem1ArenaHi = g_dvdFstReservedBase;
+        entries.push_back({0x80000028u, mem1Size, "Physical memory size", true});
+        entries.push_back({0x80000030u, kMem1ArenaLoDefault, "Arena lo", true});
+        entries.push_back({0x80000034u, mem1ArenaHi, "Arena hi", true});
+        entries.push_back({0x800000F0u, mem1Size, "Simulated memory size", true});
     }
 
     bool patchedAny = false;
@@ -542,13 +501,11 @@ void SystemBridge::SeedLowMemDefaults(const Memory::Config& config) {
         RT_LOG(RT_TAG_RUNTIME) << "Seeded " << seededCount << " low-memory default(s)" << std::endl;
     }
 
-    if (patchedAny && mem2Size != 0) {
-        const uint32_t patchedLo = Memory::Read32(0x80003124u);
-        const uint32_t patchedHi = Memory::Read32(0x80003128u);
-        const uint32_t patchedSize = Memory::Read32(0x8000311Cu);
-        RT_LOG(RT_TAG_RUNTIME) << "MEM2 defaults active -> size=" << (patchedSize / (1024 * 1024))
-                  << " MB, arena 0x" << std::hex << std::uppercase << patchedLo
-                  << " - 0x" << patchedHi << std::dec << std::nouppercase << std::endl;
+    if (patchedAny) {
+        RT_LOG(RT_TAG_RUNTIME) << "GameCube low memory: MEM1 " << (mem1Size / (1024 * 1024))
+                  << " MB, arena 0x" << std::hex << std::uppercase << Memory::Read32(0x80000030u)
+                  << " - 0x" << Memory::Read32(0x80000034u) << ", FST reserve 0x" << g_dvdFstReservedBase
+                  << ", console type 0x" << Memory::Read32(0x8000002Cu) << std::dec << std::nouppercase << std::endl;
     }
 }
 

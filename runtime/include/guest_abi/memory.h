@@ -35,6 +35,8 @@ public:
     struct Config {
         std::vector<RegionConfig> regions;
         static Config WiiDefaults();
+        // GameCube: MEM1 (physical / cached / uncached) and the locked cache; no MEM2.
+        static Config GameCubeDefaults();
     };
 
     class AccessViolation : public std::runtime_error {
