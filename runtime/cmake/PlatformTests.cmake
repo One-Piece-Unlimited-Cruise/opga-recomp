@@ -243,6 +243,12 @@ elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|X86_64)$")
     target_compile_options(opga_ax_mix_kernels_tests PRIVATE -march=x86-64-v2)
 endif()
 
+add_executable(opga_ax_gc_itd_tests "${MKW_TEST_RUNTIME_DIR}/tests/ax_gc_itd_tests.cpp")
+target_include_directories(opga_ax_gc_itd_tests PRIVATE "${MKW_TEST_RUNTIME_DIR}/src/hle/audio")
+target_compile_features(opga_ax_gc_itd_tests PRIVATE cxx_std_17)
+set_target_properties(opga_ax_gc_itd_tests PROPERTIES UNITY_BUILD OFF)
+add_test(NAME opga_ax_gc_itd_tests COMMAND opga_ax_gc_itd_tests)
+
 add_executable(opga_audio_backend_ownership_tests "${MKW_TEST_RUNTIME_DIR}/tests/audio_backend_ownership_tests.cpp" "${MKW_TEST_RUNTIME_DIR}/src/audio_backend.cpp")
 target_include_directories(opga_audio_backend_ownership_tests BEFORE PRIVATE "${MKW_TEST_RUNTIME_DIR}/tests/host_io" "${MKW_TEST_RUNTIME_DIR}/include" "${MKW_TEST_RUNTIME_DIR}/src")
 target_compile_features(opga_audio_backend_ownership_tests PRIVATE cxx_std_20)
@@ -371,10 +377,4 @@ if(MKW_PLATFORM_MACOS)
     target_compile_features(opga_macos_guest_flat_memory_tests PRIVATE cxx_std_17)
     add_test(NAME opga_macos_guest_flat_memory_tests COMMAND opga_macos_guest_flat_memory_tests)
 
-    add_executable(opga_macos_external_audio_tests
-        "${MKW_TEST_RUNTIME_DIR}/tests/macos_external_audio_tests.cpp"
-        "${MKW_TEST_RUNTIME_DIR}/src/external_audio_macos.cpp")
-    target_include_directories(opga_macos_external_audio_tests PRIVATE "${MKW_TEST_RUNTIME_DIR}/include")
-    target_compile_features(opga_macos_external_audio_tests PRIVATE cxx_std_17)
-    add_test(NAME opga_macos_external_audio_tests COMMAND opga_macos_external_audio_tests)
 endif()

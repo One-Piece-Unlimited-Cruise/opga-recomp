@@ -9,6 +9,7 @@
 #include <iostream>
 
 #include <SDL3/SDL_init.h>
+#include <SDL3/SDL_timer.h>
 
 namespace {
 // OPGA_AUDIO_DUMP=<path>: append every block handed to SDL (interleaved stereo S16LE, before the queue cap) to a raw
@@ -139,6 +140,23 @@ void AudioBackend::Shutdown() {
     m_convertBuffer.clear();
 }
 
+// Every 5 s: "audio: host queue t=<s> frames=<n> rate=<Hz> dropped=<n> starved=<n> queued=<bytes>". A starved push is one
+// that finds the SDL queue empty after the first second: the device played everything and waited (a gap).
+void AudioBackend::NoteBlockLocked(size_t frames, int queuedBefore, bool dropped) {
+    const uint64_t now = SDL_GetTicksNS();
+    if (m_statStartNs == 0) m_statStartNs = m_statLastNs = now;
+    m_statFrames += frames;
+    if (dropped) ++m_statDropped;
+    if (queuedBefore == 0 && now - m_statStartNs > 1'000'000'000ull) ++m_statStarved;
+    if (now - m_statLastNs >= 5'000'000'000ull) {
+        m_statLastNs = now;
+        const double seconds = static_cast<double>(now - m_statStartNs) / 1e9;
+        RT_LOGF(RT_TAG_AUDIO, "audio: host queue t=%.1f frames=%llu rate=%.1f dropped=%llu starved=%llu queued=%d\n", seconds,
+                static_cast<unsigned long long>(m_statFrames), seconds > 0 ? static_cast<double>(m_statFrames) / seconds : 0.0,
+                static_cast<unsigned long long>(m_statDropped), static_cast<unsigned long long>(m_statStarved), queuedBefore);
+    }
+}
+
 uint32_t AudioBackend::QueueLimitBytesLocked() const {
     constexpr uint32_t queueMs = 120;
 
@@ -206,9 +224,12 @@ bool AudioBackend::PushAiSamplesBE16(const uint8_t* data, size_t bytes) {
 
     const int lenBytes = static_cast<int>(frameCount * 2 * sizeof(int16_t));
     DumpPcm(m_convertBuffer.data(), frameCount * 2, m_spec.freq);
+    const int queuedBefore = SDL_GetAudioStreamQueued(m_stream);
     if (!QueueHasCapacityLocked(lenBytes)) {
+        NoteBlockLocked(frameCount, queuedBefore, true);
         return true;
     }
+    NoteBlockLocked(frameCount, queuedBefore, false);
     if (!SDL_PutAudioStreamData(m_stream, m_convertBuffer.data(), lenBytes)) {
         RT_LOG(RT_TAG_AUDIO) << "SDL_PutAudioStreamData failed: " << SDL_GetError() << std::endl;
         return false;
@@ -229,9 +250,13 @@ bool AudioBackend::PushSamplesLE16(const int16_t* samples, size_t sampleCount) {
 
     const int lenBytes = static_cast<int>(sampleCount * sizeof(int16_t));
     DumpPcm(samples, sampleCount, m_spec.freq);
+    const int queuedBefore = SDL_GetAudioStreamQueued(m_stream);
+    const size_t frames = m_spec.channels > 0 ? sampleCount / static_cast<size_t>(m_spec.channels) : sampleCount;
     if (!QueueHasCapacityLocked(lenBytes)) {
+        NoteBlockLocked(frames, queuedBefore, true);
         return true;
     }
+    NoteBlockLocked(frames, queuedBefore, false);
     if (!SDL_PutAudioStreamData(m_stream, samples, lenBytes)) {
         RT_LOG(RT_TAG_AUDIO) << "SDL_PutAudioStreamData failed: " << SDL_GetError() << std::endl;
         return false;

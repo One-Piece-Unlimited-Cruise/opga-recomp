@@ -53,10 +53,31 @@ sections below.
 | M4 | Boot to `main` (OSInit, `[opga] milestone main`) | done | 2026-12-12 | `[opga] milestone main` | none | `build/logs/run.log` |
 | M5 | First GX frame, VI | done | 2026-12-12 | GX frames at 60 FPS: memory-card prompt, publisher logo | none | `hle/gx/`, `hle/vi.cpp`; `build/logs/pad_*.png` |
 | M6 | GameCube controller through PAD (aurora::pad), keyboard / mouse mapping | done | 2026-12-12 | SDL gamepads; keyboard and mouse scheme on port 1 (left / right mouse = A / B, wheel = D-pad, middle drag = C-stick, WASD, Space = Y ...); F10 page lists it; `m6-gate` 53/53 | - | `hle/opga/pad.cpp`, `tools/m6-gate.mjs` |
-| M7 | Audio: AI / DSP / AX or the game's own mixer, ARAM through aurora AR / ARQ, CRI ADX streams | partial | 2026-12-12 | ARAM layer; GameCube AX microcode HLE; menu sounds, the opening movie's audio and the title music reach the host | `itd` not implemented; not checked by ear (mono output is the game's default Sound: Mono; Stereo plays in stereo) | `hle/opga/ar.cpp`, `hle/audio/ax_gc.cpp`; `build/logs/opga_audio.wav` |
+| M7 | Audio: AI / DSP / AX or the game's own mixer, ARAM through aurora AR / ARQ, CRI ADX streams | done | 2026-12-12 | GameCube AX HLE with ITD; movie, title music and a spoken clip match independent disc decodes (corr >= 0.99, no drift, no gaps); 32 kHz host output with no drops; Music / Sound Effects / Voices sliders; `m7-gate` 24/24 | - | `hle/audio/ax_gc.cpp`, `ax_gc_itd.h`, `audio_categories.cpp`, `tools/m7-gate.mjs` |
 | M8 | Memory-card saves through CARD (aurora::card) | done | 2026-12-12 | the game creates, writes and stamps its 3-block save (a valid GCI, `AF-GOQE-ONE PIECE_GRAND ADVENTURE.gci`) and loads it on the next boot; a setting saved in run A (Sound: Stereo) is back in run B | none | `tools/m8-check.mjs`, `tools/m8-gate.mjs`, `build/logs/m8/` |
 | M9 | Sofdec movies (`movie/*.sfd`), title screen, a battle | partial | 2026-12-12 | the opening movie (`movie/oga2op.sfd`) plays with picture and sound; the Sofdec / ADX logos, the title screen, the main menu, Options and Grand Adventure (captain select, intro text, the Sea Map) draw at 60 FPS | a battle not checked | `build/logs/title_screen.png`, `build/logs/middleware_logos.png`, `build/logs/grand_adventure_*.png` |
 | M10 | Launcher: GameCube disc check and extraction (no partitions), memory card instead of NAND / SYSCONF | done | 2026-12-12 | `tools/m10-gate.mjs` FINISHED (no Wii-era text under launcher/); GameCube-only disc check (nodtool info), extraction byte-identical to `data/extract`; memory card instead of NAND / SYSCONF; icon from `opening.bnr`; Windows self-tests pass | none | `tools/m10-gate.mjs`, `tools/m10_allowlist.tsv`, `build/logs/m10_e2e_install.log` |
+
+**Audio finished (M7, 2026-12-12).** Measured instead of listened to. `node tools/m7-check.mjs` makes three headless
+runs on an empty card with `OPGA_AUDIO_DUMP`, then `node tools/m7-gate.mjs` judges them:
+- Fidelity: `tools/m7-fidelity.mjs` decodes the disc data itself (its own ADX decoder, Sofdec demuxer and resampler,
+  nothing shared with the runtime) and aligns it with the capture in 0.5 s windows. The opening movie
+  (`movie/oga2op.sfd`, played at the game's AX ratio 0x17FA0) correlates 0.9999 over 32 s; the title screen, which plays
+  `bgm_title` and `bgm_titlefx` together (stream slots 0 and 1), is explained 0.996-0.999 (median, across runs) by the two fitted together; the
+  captain's spoken clip (`eventeng.afs` #586) 0.9998. No lag jump (gap or repeat) and no drift (pitch) in any window. A
+  0.1 % pitch error drops the title's correlation to 0.87 with 15 samples/s of drift, so the test would catch one.
+- Host output: the backend logs every 5 s (rate, dropped blocks, pushes that found the queue empty): 31,998-32,002 Hz,
+  no drops, no gaps in all three runs.
+- ITD (initial time delay): GOQEAF's sound driver turns it on per voice from sound-bank macro opcode 0x58, with a
+  32-sample buffer per voice and shifts from the pan (Ghidra: 80246C70, 802462C4, 8024E0F8). `ax_gc_itd.h` delays the
+  left / right copies by their shifts and steps each shift one sample per millisecond towards its target (the step rate
+  is inferred; Dolphin leaves ITD as a TODO); unit test `opga_ax_gc_itd_tests`; with `OPGA_TEST_ITD=0,32` the capture's
+  right channel lags the left by exactly 32 samples. In the runs so far the game itself never turned ITD on.
+- Volume sliders: the mixer classifies each voice from the driver's records (stream voice: the LsStream slot of its
+  ARAM ring and the file id it plays; synth voice: sequencer or FX start) and scales it by Music, Sound Effects or
+  Voices (`audio_categories.cpp`). Music: BGM, jingles, movies; Voices: the short mono clips in `oga_bgm.afs` (most named per character, so probably spoken lines),
+  `eventeng.afs`; Sound Effects: sound-bank FX. The template's UI slider and external-media ducking are gone (old keys
+  are ignored). Runs at Music 0.5 / at 0 / at 1 show the expected peaks.
 
 **Keyboard and mouse (M6, 2026-12-12).** Port 1 takes the keyboard and mouse beside any SDL gamepad
 (`hle/opga/pad.cpp`, README "Controls"). aurora's key bindings carry the buttons and sticks: left / right mouse = A / B,
@@ -415,8 +436,7 @@ starts on NO; A on NO checks the card again ("Checking Memory Card in Slot A ...
 
 ## Current blocker
 
-None that stops the run. Sound plays; whether it plays at the right pitch and without gaps has only been checked by
-level and timing, not by ear.
+None that stops the run.
 
 ## Next steps
 
@@ -424,13 +444,11 @@ level and timing, not by ear.
    real disc's FST does not have; the game runs with it, but the guest FST should match the disc.
 2. Play on past the title screen with scripted input (START, the main menu, a battle) and note the next screens and any
    stall.
-3. Audio by ear: listen to `build/logs/opga_audio.wav` (pitch, gaps); the initial time delay (`itd`) is not implemented.
-   (Mono is the game's own default Sound setting; Stereo, set in Options, plays in stereo.)
-4. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`.
-5. Reset: `OSResetSystem` (801FB0E0) is now replaced and exits the process; on a GameCube (0,0,0) / (1,0,0) restart the
+3. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`.
+4. Reset: `OSResetSystem` (801FB0E0) is now replaced and exits the process; on a GameCube (0,0,0) / (1,0,0) restart the
    game. Restart the guest instead (callers 802599A0, 800053E0, 8000312C).
-6. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
-7. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
+5. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
+6. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
 
 ## Temporary debug edits
 

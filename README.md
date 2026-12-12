@@ -74,6 +74,12 @@ with it open, Esc closes it. F10 opens the settings menu, where Controller lists
 game sees an idle controller. Keys rebound there are kept in `keyboard_bindings.dat` in the user folder; the wheel, the
 drag and Esc are fixed.
 
+## Audio
+
+F10 > Audio has Master, Music (background music, jingles, the movies), Sound Effects (menu, battle and field sounds)
+and Voices (spoken lines), plus Mute and its shortcut. The game's own Options > Sound (Mono by default, or Stereo) still
+decides whether it mixes in stereo.
+
 ## Building from source
 
 Owning the game is still required even if you compile everything yourself.

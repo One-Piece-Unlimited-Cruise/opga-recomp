@@ -54,6 +54,7 @@ extern "C" bool SDL_SetAudioStreamGain(SDL_AudioStream*, float value) {
     return !failGain;
 }
 extern "C" int SDL_GetAudioStreamQueued(SDL_AudioStream*) { return 0; }
+extern "C" uint64_t SDL_GetTicksNS() { return 0; }
 extern "C" bool SDL_PutAudioStreamData(SDL_AudioStream*, const void* data, int len) {
     lastPut.resize(static_cast<size_t>(len) / sizeof(int16_t));
     std::memcpy(lastPut.data(), data, lastPut.size() * sizeof(int16_t));

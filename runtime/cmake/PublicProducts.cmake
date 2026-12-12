@@ -189,9 +189,8 @@ function(mkw_configure_product target)
         # target_link_libraries (object libraries don't carry usage requirements to a consumer
         # that isn't itself linked against as a target). fiber_manager.cpp's co_* calls live in
         # those objects, so the actual executable link needs opga::libco directly, same as it
-        # needs it independently of that first `if(WIN32)` branch above. ${CMAKE_DL_LIBS} is
-        # here for the same reason: music_attenuation.cpp's dlopen(libdbus-1) lives in those
-        # objects (empty string on glibc >= 2.34, where dl* is in libc).
+        # needs it independently of that first `if(WIN32)` branch above. ${CMAKE_DL_LIBS} is an
+        # empty string on glibc >= 2.34, where dl* is in libc.
         target_link_libraries(${target} PRIVATE opga::libco ${CMAKE_DL_LIBS})
     endif()
     if(MKW_PLATFORM_WINDOWS)

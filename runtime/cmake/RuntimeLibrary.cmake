@@ -68,12 +68,11 @@ function(mkw_runtime_link_dependencies target scope)
     if(MKW_PLATFORM_WINDOWS)
         target_link_libraries(${target} ${scope} shell32 windowsapp advapi32)
     elseif(MKW_PLATFORM_LINUX OR MKW_PLATFORM_MACOS_X86_64)
-        # ${CMAKE_DL_LIBS} for music_attenuation.cpp's dlopen of libdbus-1 (MPRIS
-        # media monitoring). Empty on platforms where dl* is already in libc/libSystem.
+        # ${CMAKE_DL_LIBS}: empty on platforms where dl* is already in libc/libSystem.
         target_link_libraries(${target} ${scope} opga::libco ${CMAKE_DL_LIBS})
     endif()
     if(MKW_PLATFORM_MACOS)
-        # CoreAudio framework is required for automatic music muting on macOS.
+        # CoreAudio framework (SDL's audio backend on macOS).
         target_link_libraries(${target} ${scope} "${MKW_COREAUDIO_FRAMEWORK}")
         if(MKW_PLATFORM_MACOS_X86_64)
             # libco is used by Intel macOS. Apple Silicon uses the local

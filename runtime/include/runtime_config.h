@@ -57,10 +57,8 @@ struct RuntimeUserConfig {
     std::optional<float> audioVolume;
     std::optional<float> audioMusicVolume;
     std::optional<float> audioSoundEffectsVolume;
-    std::optional<float> audioUiVolume;
     std::optional<float> audioVoicesVolume;
     std::optional<bool> audioMuted;
-    std::optional<bool> attenuateMusicWhenMediaPlays;
     std::optional<bool> discordPresenceEnabled;
     // The application ID of the Discord application for Rich Presence; presence stays off without one.
     std::optional<std::string> discordClientId;
@@ -291,12 +289,11 @@ inline void EnsureConfigFile() {
               "texture_dumps = false\n\n"
               "[audio]\n"
               "volume = 1.0\n"
+              "# Category volumes: music (background music, movies), sound effects, voices (spoken lines).\n"
               "music_volume = 1.0\n"
               "sound_effects_volume = 1.0\n"
-              "ui_volume = 1.0\n"
               "voices_volume = 1.0\n"
               "muted = false\n"
-              "attenuate_music_when_media_plays = false\n"
               "\n"
               "[controller]\n"
               "# GameCube controller vibration (the game's PADControlMotor calls).\n"
@@ -439,11 +436,8 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
     config.audioVolume = readVolume("volume");
     config.audioMusicVolume = readVolume("music_volume");
     config.audioSoundEffectsVolume = readVolume("sound_effects_volume");
-    config.audioUiVolume = readVolume("ui_volume");
     config.audioVoicesVolume = readVolume("voices_volume");
     config.audioMuted = FindConfigValue<bool>(document, "audio", "muted");
-    config.attenuateMusicWhenMediaPlays =
-        FindConfigValue<bool>(document, "audio", "attenuate_music_when_media_plays");
     config.discordPresenceEnabled = FindConfigValue<bool>(document, "discord", "enabled");
     config.discordClientId = FindConfigValue<std::string>(document, "discord", "client_id");
 
@@ -670,14 +664,6 @@ inline bool SetSoundEffectsVolume(float value) {
     return WriteSetting("audio", "sound_effects_volume", formatted.str());
 }
 
-inline bool SetUiVolume(float value) {
-    value = std::clamp(value, 0.0f, 1.0f);
-    Mutable().audioUiVolume = value;
-    std::ostringstream formatted;
-    formatted << value;
-    return WriteSetting("audio", "ui_volume", formatted.str());
-}
-
 inline bool SetVoicesVolume(float value) {
     value = std::clamp(value, 0.0f, 1.0f);
     Mutable().audioVoicesVolume = value;
@@ -689,11 +675,6 @@ inline bool SetVoicesVolume(float value) {
 inline bool SetAudioMuted(bool value) {
     Mutable().audioMuted = value;
     return WriteSetting("audio", "muted", value ? "true" : "false");
-}
-
-inline bool SetAttenuateMusicWhenMediaPlays(bool value) {
-    Mutable().attenuateMusicWhenMediaPlays = value;
-    return WriteSetting("audio", "attenuate_music_when_media_plays", value ? "true" : "false");
 }
 
 inline bool WidescreenEnabled(bool fallback = false) {
@@ -763,10 +744,6 @@ inline float SoundEffectsVolume(float fallback = 1.0f) {
     return std::clamp(Get().audioSoundEffectsVolume.value_or(fallback), 0.0f, 1.0f);
 }
 
-inline float UiVolume(float fallback = 1.0f) {
-    return std::clamp(Get().audioUiVolume.value_or(fallback), 0.0f, 1.0f);
-}
-
 inline float VoicesVolume(float fallback = 1.0f) {
     return std::clamp(Get().audioVoicesVolume.value_or(fallback), 0.0f, 1.0f);
 }
@@ -777,11 +754,6 @@ inline bool AudioMuted(bool fallback = false) {
 
 inline bool GxWorkerEnabled(bool fallback = true) {
     return Get().gxWorker.value_or(fallback);
-}
-
-// Whether background music should duck automatically for other media playback.
-inline bool AttenuateMusicWhenMediaPlays(bool fallback = false) {
-    return Get().attenuateMusicWhenMediaPlays.value_or(fallback);
 }
 
 // Target frame rate for frame interpolation, or 0 to disable it.

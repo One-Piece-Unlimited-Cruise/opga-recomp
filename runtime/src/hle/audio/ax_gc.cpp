@@ -6,6 +6,8 @@
 // Microcode 0x4e8a8b21 (One Piece Grand Adventure, GOQEAF) has no low-pass filter in its parameter block and uses
 // the old mixer-control bits.
 #include "ax_gc.h"
+#include "ax_gc_itd.h"
+#include "audio_categories.h"
 
 #include "ax_internal.h"
 #include "runtime_log.h"
@@ -14,6 +16,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -429,6 +432,9 @@ struct State {
     uint32_t shapeCount = 0;
     uint64_t voiceMs = 0;     // voice-milliseconds processed with running == 1
     uint64_t pbVisits = 0;    // parameter blocks walked
+    uint64_t itdVoiceMs = 0;  // voice-milliseconds mixed with the initial time delay on
+    std::array<uint64_t, static_cast<size_t>(AudioCategories::Category::Count)> categoryPeak{};  // since the last report
+    std::array<uint64_t, 256> lastClass{};  // per PB slot: the last logged classification
     uint64_t peak = 0;        // largest |main L/R| output sample since the last report
 };
 
@@ -573,7 +579,86 @@ const int16_t* VoiceCoefficients(uint16_t coefSelect) {
     return base + offset;
 }
 
-void ProcessVoice(AXPBGC& pb, std::array<int*, kBusCount>& buffers, uint32_t count, AXMixControl control) {
+// The category of a voice for the overlay's volume sliders (audio_categories.h), from GOQEAF's own sound driver state
+// (Ghidra opga, read-only; MusyX-shaped names inferred):
+//   - DSP voice table *(u32*)0x803F8D24, count byte 0x803F8D5D, 0xF4-byte records: +0x00 the voice's PB, +0x70 the
+//     sample id (0xFFFF for a stream voice, written by hwInitSamplePlayback 8024DB4C).
+//   - Stream voices are CRI ADX (or Sofdec) through MusyX streams. The game's LsStream manager (init 80234490) makes six
+//     ADXT handles at boot, each owning a fixed 0x1000-sample ARAM ring per channel: slot 0 0x3FF000 / 0x3FE000, slot 1
+//     0x3FD000 / 0x3FC000, slot 2 0x3FB000, slot 3 0x3FA000, slot 4 0x3F9000, slot 5 0x3F8000; a movie's handle gets
+//     0x3F7000 / 0x3F6000. The slot's work struct (*(u32*)(*(u32*)0x803F8BF0 + 0xC0 + slot * 4)) holds the file id it
+//     plays at +0x1C: 0x8000 + n = oga_bgm.afs entry n, 0xA000 + n = eventeng.afs entry n, 0x4000..0x7FFF a memory pack.
+//   - Synth voices (sound banks): the synth voice (*(u32*)0x803F8C48 + index * 0x404) +0x11D is 0 when the sequencer
+//     started it and 1 for an FX start.
+// Music: the sequencer, the movies and the stereo oga_bgm.afs entries (bgm_* 140-192, jing_* / kus_* 409-447 in its name
+// table); Voices: the mono oga_bgm.afs entries (per-character clips such as be_ace_1, we_arn_2), eventeng.afs and the
+// memory packs ^[inferred: from their names and channel counts]; Effects: FX starts.
+namespace {
+constexpr uint32_t kVoiceTablePtr = 0x803F8D24, kVoiceCount = 0x803F8D5D, kVoiceRecord = 0xF4;
+constexpr uint32_t kSynthTablePtr = 0x803F8C48, kSynthRecord = 0x404;
+constexpr uint32_t kLsStreamPtr = 0x803F8BF0;
+
+struct VoiceClass {
+    AudioCategories::Category category = AudioCategories::Category::Effects;
+    char why[48] = "";
+};
+
+AudioCategories::Category ClassifyStreamFile(uint16_t id) {
+    using AudioCategories::Category;
+    if (id >= 0x8000 && id < 0xA000) {
+        const uint32_t n = id - 0x8000u;
+        return (n >= 140 && n <= 192) || (n >= 409 && n <= 447) ? Category::Music : Category::Voices;
+    }
+    if (id >= 0xA000 && id < 0xC000) return Category::Voices;
+    if (id >= 0x4000 && id < 0x8000) return Category::Voices;
+    return Category::Music;
+}
+
+VoiceClass ClassifyVoice(uint32_t pbAddr, const AXPBGC& pb) {
+    using AudioCategories::Category;
+    VoiceClass c;
+    const uint32_t table = MixRead32(kVoiceTablePtr);
+    const uint32_t count = MixRead16(kVoiceCount - 1) & 0xFFu;
+    int index = -1;
+    for (uint32_t i = 0; table != 0 && i < count && i < 128; ++i) {
+        if ((MixRead32(table + i * kVoiceRecord) & 0x1FFFFFFFu) == (pbAddr & 0x1FFFFFFFu)) { index = static_cast<int>(i); break; }
+    }
+    if (index < 0) {
+        std::snprintf(c.why, sizeof(c.why), "no voice record");
+        return c;
+    }
+    const uint32_t rec = table + static_cast<uint32_t>(index) * kVoiceRecord;
+    if (MixRead16(rec + 0x70) == 0xFFFF) {
+        const uint32_t ring = Hilo(pb.audio_addr.loop_addr_hi, pb.audio_addr.loop_addr_lo) & ~0xFFFu;
+        if (ring == 0x3F6000 || ring == 0x3F7000) {
+            c.category = Category::Music;
+            std::snprintf(c.why, sizeof(c.why), "stream: movie");
+            return c;
+        }
+        if (ring < 0x3F8000 || ring > 0x3FF000) {
+            c.category = Category::Music;
+            std::snprintf(c.why, sizeof(c.why), "stream: ring 0x%06X", ring);
+            return c;
+        }
+        static constexpr uint8_t kSlotOfRing[8] = {5, 4, 3, 2, 1, 1, 0, 0};  // 0x3F8000 .. 0x3FF000
+        const uint32_t slot = kSlotOfRing[(ring - 0x3F8000u) >> 12];
+        const uint32_t base = MixRead32(kLsStreamPtr);
+        const uint32_t work = base != 0 ? MixRead32(base + 0xC0 + slot * 4) : 0;
+        const uint16_t id = work != 0 ? MixRead16(work + 0x1C) : 0xFFFF;
+        c.category = ClassifyStreamFile(id);
+        std::snprintf(c.why, sizeof(c.why), "stream: slot %u file 0x%04X", slot, id);
+        return c;
+    }
+    const uint32_t synth = MixRead32(kSynthTablePtr);
+    const uint8_t fx = synth != 0 ? static_cast<uint8_t>(MixRead16(synth + static_cast<uint32_t>(index) * kSynthRecord + 0x11C) & 0xFF) : 1;
+    c.category = fx == 0 ? Category::Music : Category::Effects;
+    std::snprintf(c.why, sizeof(c.why), "synth voice %d: %s", index, fx == 0 ? "sequencer" : "fx");
+    return c;
+}
+} // namespace
+
+void ProcessVoice(AXPBGC& pb, std::array<int*, kBusCount>& buffers, uint32_t count, AXMixControl control,
+                  AudioCategories::Category category) {
     if (pb.running != 1) return;
     ++S().voiceMs;
 
@@ -593,18 +678,43 @@ void ProcessVoice(AXPBGC& pb, std::array<int*, kBusCount>& buffers, uint32_t cou
     }
     if (pb.lpf.on != 0) LowPassFilter(samples.data(), count, pb.lpf);
 
-    auto mix = [&](uint32_t bit, uint32_t rampBit, Bus bus, VolumeData& vd, int16_t& dpop) {
-        if ((control & bit) != 0) MixAdd(buffers[bus], samples.data(), count, vd, dpop, (control & rampBit) != 0);
+    // The overlay's category volume, then the per-category peak for the once-a-second log line.
+    const int32_t gain = AudioCategories::GainQ15(category);
+    uint64_t& catPeak = S().categoryPeak[static_cast<size_t>(category)];
+    for (uint32_t i = 0; i < count; ++i) {
+        if (gain != 0x8000) samples[i] = ClampS16((static_cast<int32_t>(samples[i]) * gain) >> 15);
+        catPeak = std::max<uint64_t>(catPeak, static_cast<uint64_t>(std::abs(static_cast<int32_t>(samples[i]))));
+    }
+
+    // Initial time delay: the left buses get the voice delayed by the left shift, the right buses by the right shift
+    // (ax_gc_itd.h); surround gets it undelayed.
+    const int16_t* leftSamples = samples.data();
+    const int16_t* rightSamples = samples.data();
+    std::array<int16_t, kSamplesPerMs> itdLeft{}, itdRight{};
+    if (pb.itd.on != 0) {
+        ++S().itdVoiceMs;
+        const uint32_t bufAddr = Hilo(pb.itd.addrMemHigh, pb.itd.addrMemLow);
+        int16_t history[AxGcItd::kHistory];
+        for (uint32_t i = 0; i < AxGcItd::kHistory; ++i) history[i] = static_cast<int16_t>(MixRead16(bufAddr + i * 2u));
+        AxGcItd::Process(samples.data(), itdLeft.data(), itdRight.data(), count, history, pb.itd.offsetLeft,
+                         pb.itd.offsetRight, pb.itd.targetLeft, pb.itd.targetRight);
+        for (uint32_t i = 0; i < AxGcItd::kHistory; ++i) MixWrite16(bufAddr + i * 2u, static_cast<uint16_t>(history[i]));
+        leftSamples = itdLeft.data();
+        rightSamples = itdRight.data();
+    }
+
+    auto mix = [&](const int16_t* in, uint32_t bit, uint32_t rampBit, Bus bus, VolumeData& vd, int16_t& dpop) {
+        if ((control & bit) != 0) MixAdd(buffers[bus], in, count, vd, dpop, (control & rampBit) != 0);
     };
-    mix(MIX_MAIN_L, MIX_MAIN_L_RAMP, kMainL, pb.mixer.main_left, pb.dpop.main_left);
-    mix(MIX_MAIN_R, MIX_MAIN_R_RAMP, kMainR, pb.mixer.main_right, pb.dpop.main_right);
-    mix(MIX_MAIN_S, MIX_MAIN_S_RAMP, kMainS, pb.mixer.main_surround, pb.dpop.main_surround);
-    mix(MIX_AUXA_L, MIX_AUXA_L_RAMP, kAuxAL, pb.mixer.auxA_left, pb.dpop.auxA_left);
-    mix(MIX_AUXA_R, MIX_AUXA_R_RAMP, kAuxAR, pb.mixer.auxA_right, pb.dpop.auxA_right);
-    mix(MIX_AUXA_S, MIX_AUXA_S_RAMP, kAuxAS, pb.mixer.auxA_surround, pb.dpop.auxA_surround);
-    mix(MIX_AUXB_L, MIX_AUXB_L_RAMP, kAuxBL, pb.mixer.auxB_left, pb.dpop.auxB_left);
-    mix(MIX_AUXB_R, MIX_AUXB_R_RAMP, kAuxBR, pb.mixer.auxB_right, pb.dpop.auxB_right);
-    mix(MIX_AUXB_S, MIX_AUXB_S_RAMP, kAuxBS, pb.mixer.auxB_surround, pb.dpop.auxB_surround);
+    mix(leftSamples, MIX_MAIN_L, MIX_MAIN_L_RAMP, kMainL, pb.mixer.main_left, pb.dpop.main_left);
+    mix(rightSamples, MIX_MAIN_R, MIX_MAIN_R_RAMP, kMainR, pb.mixer.main_right, pb.dpop.main_right);
+    mix(samples.data(), MIX_MAIN_S, MIX_MAIN_S_RAMP, kMainS, pb.mixer.main_surround, pb.dpop.main_surround);
+    mix(leftSamples, MIX_AUXA_L, MIX_AUXA_L_RAMP, kAuxAL, pb.mixer.auxA_left, pb.dpop.auxA_left);
+    mix(rightSamples, MIX_AUXA_R, MIX_AUXA_R_RAMP, kAuxAR, pb.mixer.auxA_right, pb.dpop.auxA_right);
+    mix(samples.data(), MIX_AUXA_S, MIX_AUXA_S_RAMP, kAuxAS, pb.mixer.auxA_surround, pb.dpop.auxA_surround);
+    mix(leftSamples, MIX_AUXB_L, MIX_AUXB_L_RAMP, kAuxBL, pb.mixer.auxB_left, pb.dpop.auxB_left);
+    mix(rightSamples, MIX_AUXB_R, MIX_AUXB_R_RAMP, kAuxBR, pb.mixer.auxB_right, pb.dpop.auxB_right);
+    mix(samples.data(), MIX_AUXB_S, MIX_AUXB_S_RAMP, kAuxBS, pb.mixer.auxB_surround, pb.dpop.auxB_surround);
 }
 
 // Updates are (word offset, value) pairs in main memory, num_updates[ms] of them per millisecond. The offset counts
@@ -661,13 +771,36 @@ void ProcessPBList(uint32_t pbAddr) {
         std::array<int*, kBusCount> buffers{};
         for (size_t b = 0; b < kBusCount; ++b) buffers[b] = S().bus[b].data();
         const AXMixControl control = ConvertMixerControl(pb.mixer_control);
+        // Classify once per frame; log each PB's class when it changes (the evidence for the category sliders).
+        const VoiceClass vclass = pb.running == 1 ? ClassifyVoice(pbAddr, pb) : VoiceClass{};
+        if (pb.running == 1) {
+            uint64_t& last = S().lastClass[(pbAddr >> 6) & 0xFF];
+            uint64_t key = 1469598103934665603ull ^ pbAddr;  // FNV-1a over the PB address and the reason
+            for (const char* p = vclass.why; *p != '\0'; ++p) key = (key ^ static_cast<uint8_t>(*p)) * 1099511628211ull;
+            if (key != last) {
+                last = key;
+                RT_LOGF(RT_TAG_AUDIO, "AX(GC): voice pb 0x%08X -> %s (%s)\n", pbAddr, AudioCategories::Name(vclass.category), vclass.why);
+            }
+        }
         const uint32_t totalUpdates = pb.updates.num_updates[0] + pb.updates.num_updates[1] +
                                       pb.updates.num_updates[2] + pb.updates.num_updates[3] +
                                       pb.updates.num_updates[4];
         const auto updates = totalUpdates != 0 ? LoadPBUpdates(pb) : std::array<PBUpdate, 32>{};
+        // OPGA_TEST_ITD="<left>,<right>" (testing only): turns the initial time delay on for every effects voice with
+        // these shifts, so a capture shows the right channel lagging the left by right - left samples.
+        static const int testItd = [] {
+            const char* v = std::getenv("OPGA_TEST_ITD");
+            unsigned l = 0, r = 0;
+            return v != nullptr && std::sscanf(v, "%u,%u", &l, &r) == 2 ? static_cast<int>((l & 0xFF) << 8 | (r & 0xFF)) : -1;
+        }();
+        if (testItd >= 0 && pb.running == 1 && vclass.category == AudioCategories::Category::Effects && pb.itd.on == 0) {
+            pb.itd.on = 1;
+            pb.itd.offsetLeft = pb.itd.targetLeft = static_cast<uint16_t>(testItd >> 8);
+            pb.itd.offsetRight = pb.itd.targetRight = static_cast<uint16_t>(testItd & 0xFF);
+        }
         for (uint32_t ms = 0; ms < kMsPerFrame; ++ms) {
             if (totalUpdates != 0) ApplyUpdatesForMs(pb, updates, ms);
-            ProcessVoice(pb, buffers, kSamplesPerMs, control);
+            ProcessVoice(pb, buffers, kSamplesPerMs, control, vclass.category);
             for (int*& p : buffers) p += kSamplesPerMs;
         }
         WritePB(pbAddr, pb);
@@ -823,9 +956,18 @@ void OutputSamples(uint32_t lrAddr, uint32_t surroundAddr) {
     }
     // Every 200 frames (1 s): output frames, parameter blocks walked, voice-milliseconds mixed, output peak.
     if (++s.frames % 200 == 0) {
-        RT_LOGF(RT_TAG_AUDIO, "AX(GC): %llu frames, %llu PBs, %llu voice-ms, peak %llu\n",
+        RT_LOGF(RT_TAG_AUDIO, "AX(GC): %llu frames, %llu PBs, %llu voice-ms, peak %llu, itd voice-ms %llu\n",
                 static_cast<unsigned long long>(s.frames), static_cast<unsigned long long>(s.pbVisits),
-                static_cast<unsigned long long>(s.voiceMs), static_cast<unsigned long long>(s.peak));
+                static_cast<unsigned long long>(s.voiceMs), static_cast<unsigned long long>(s.peak),
+                static_cast<unsigned long long>(s.itdVoiceMs));
+        // Per-category voice peak after the category volume: which sliders the sound of this second answered to.
+        RT_LOGF(RT_TAG_AUDIO, "AX(GC): categories music %llu effects %llu voices %llu (volume %.2f %.2f %.2f)\n",
+                static_cast<unsigned long long>(s.categoryPeak[0]), static_cast<unsigned long long>(s.categoryPeak[1]),
+                static_cast<unsigned long long>(s.categoryPeak[2]),
+                AudioCategories::Volume(AudioCategories::Category::Music),
+                AudioCategories::Volume(AudioCategories::Category::Effects),
+                AudioCategories::Volume(AudioCategories::Category::Voices));
+        s.categoryPeak = {};
         s.peak = 0;
     }
 }
