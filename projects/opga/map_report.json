@@ -9,16 +9,18 @@
       "802bbb9c"
     ]
   ],
-  "starts": 10974,
+  "starts": 10963,
   "thunkRunSeeds": 258,
-  "named": 546,
+  "named": 553,
   "bySrc": {
     "pattern": 36,
     "fixed": 4,
+    "manual": 7,
     "dsy": 506
   },
   "sdkNamed": 506,
   "sdkAmbiguousNames": 21,
+  "notStarts": 11,
   "dataPointerSeeds": 1284,
   "codeConstantSeeds": 191,
   "families": {

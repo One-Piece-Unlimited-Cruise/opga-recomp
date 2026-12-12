@@ -134,6 +134,63 @@ public sealed class TranslateRecursiveRuntimeConfigTests
     }
 
     [Fact]
+    public void AbsoluteCallOutsideTheImageIsNotQueuedForTranslation()
+    {
+        // The GameCube SDK links __OSDBJump as `bla 0x60`: a template OSExceptionInit copies to low memory, never run
+        // at its DOL address. Recursive translation must not try to decode 0x60, and the call site must still lower to
+        // a direct call that reports the missing target at run time.
+        var root = Path.Combine(Path.GetTempPath(), $"translator-absolute-call-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            const uint entry = 0x80001000u;
+            File.WriteAllBytes(
+                Path.Combine(root, "main.dol"),
+                SyntheticDolFactory.CreateBytes(
+                    entry,
+                    sections: [SyntheticDolFactory.Text(
+                        0,
+                        entry,
+                        0x48000063u, // bla 0x60
+                        0x4E800020u)])); // blr
+            var projectPath = Path.Combine(root, "recomp.yml");
+            File.WriteAllText(
+                projectPath,
+                """
+                schema_version: 1
+                project:
+                  id: absolute-call-test
+                memory:
+                  sda_base: 0x80002000
+                  sda2_base: 0x80003000
+                inputs:
+                  dol:
+                    path: main.dol
+                translation:
+                  entry_points: [0x80001000]
+                output:
+                  root: generated
+                """);
+
+            var functions = Path.Combine(root, "out", "functions");
+            var run = InvokeCliProcess(root,
+                "translate-recursive", $"0x{entry:X8}",
+                "--project", projectPath,
+                "--outdir", functions,
+                "--output-metadata", Path.Combine(root, "out", "metadata.json"),
+                "--threads", "1");
+            Assert.True(run.ExitCode == 0, run.Output + run.Error);
+            var sources = Directory.GetFiles(functions, "*.cpp").Select(File.ReadAllText).ToArray();
+            Assert.Single(sources);
+            Assert.Contains("InvokeDirectCpu<0x00000060u>", sources[0], StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void UnsupportedOpcodeFailsStrictTranslation()
     {
         var root = Path.Combine(Path.GetTempPath(), $"translator-unsupported-opcode-{Guid.NewGuid():N}");

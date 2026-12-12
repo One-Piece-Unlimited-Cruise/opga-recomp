@@ -44,8 +44,8 @@ its `/*mkw:…*/` origin. None of them is evidence for OPGA.
 | # | Milestone | State |
 |---|---|---|
 | M0 | Scaffold: identity, manifest, function map, aurora for GameCube | done (2026-12-12) |
-| M1 | `rebind`: runtime SDK bindings re-pointed at GOQEAF, `check-bindings.mjs` clean | first pass done (2026-12-12): 99/99 bindings ok; 110 TODO addresses and 255 unbound registrations open |
-| M2 | Translate + compile + link with the GameCube aurora set | open |
+| M1 | `rebind`: runtime SDK bindings re-pointed at GOQEAF, `check-bindings.mjs` clean | first pass done (2026-12-12): 103/103 bindings ok; 107 TODO addresses and 251 unbound registrations open |
+| M2 | Translate + compile + link with the GameCube aurora set | done (2026-12-12): `opga-recomp.exe` links; not run yet |
 | M3 | Wii-only runtime layers replaced (memory map, boot globals, DVD, IOS / NAND / SC / ES / WPAD / BT / WC24 off) | open |
 | M4 | Boot to `main` (OSInit, `[opga] milestone main`) | open |
 | M5 | First GX frame, VI | open |
@@ -71,32 +71,51 @@ and go away with M3 rather than being bound. The bindings carry RVL-SDK semantic
 function (DVDLow* on the DI registers instead of IOS `/dev/di`, OSInit without IOS, VI without the Wii modes) still have
 to be checked against GOQEAF in Ghidra before the boot can be trusted.
 
+**OS context and thread functions named (2026-12-12).** From their code in Ghidra `opga` (vault
+`entities/main-dol-layout`, "OS context and thread functions"), in `projects/opga/sdk_names.tsv`: `OSGetCurrentContext`
+801F7420, `OSLoadContext` 801F74AC, `OSClearContext` 801F75BC, `OSInitContext` 801F75E0, `__OSReschedule` 801FC9EC,
+`OSCreateThread` 801FCA1C, `OSExitThread` 801FCC04. Not in GOQEAF, recorded as `unbound` in `rebind_overrides.tsv`:
+`__OSTimeToSystemTime` (only `__OSGetSystemTime` reads 0x800030D8), `OSSetPeriodicAlarm` (dead-stripped: `OSSetAlarm`
+801F62D0 is followed by `OSCancelAlarm` 801F6338) and `__OSDefaultPowerCallback` (RVL power button). After `map` +
+`rebind`: 113 sites (109 addresses) mapped, 251 unbound, 122 TODO uses (107 distinct); `check-bindings.mjs` 103/103,
+now including the `OSLoadContext`, `OSClearContext`, `OSCreateThread` and `OSExitThread` HLEs.
+
+**Translator: absolute branches outside the image (2026-12-12).** The first `translate` stopped at depth 4 with
+"Address 0x00000060 is outside the loaded RAM image": GOQEAF's `__OSDBJump` template (801F5E5C) is `bla 0x60`, which
+`OSExceptionInit` copies to low memory and never runs at its DOL address (the Wii DOLs have no `bla`). Target discovery
+(`Translator.Cli/Program.cs`, `DiscoverTranslationTargetsCore`) now skips branch and call targets outside the loaded
+image; the call site still lowers to `InvokeDirectCpu<0x00000060u>`, which reports the missing target if reached. Test
+`AbsoluteCallOutsideTheImageIsNotQueuedForTranslation` (fails without the fix); translator suite 744/744.
+
+**Map: Ghidra loop splits (2026-12-12).** The second `translate` stopped in code generation: "State-free ABI at
+0x802CB2F4 retained CpuContext access: InvokeDirectCpu<0x802CB314u>". 802CB2F4 is `b 802CB314`, and 802CB314 is the
+loop test that branches back into 802CB2F8: one bottom-tested loop that Ghidra `opga` splits into a one-instruction
+`thunk_FUN_802cb314` and a function at the test. A scan of all 17 Ghidra thunks found 11 such splits. `map_config.json`
+now lists the 11 loop tests under `notStarts` (with the evidence), and `build-function-map.mjs` drops `notStarts`
+from the map (10,963 starts). Ghidra itself is unchanged (its inline scripts are disabled, and recreating the function
+by hand gives the same split). With that, `translate` completes: 11,061 functions, data init and build shards written.
+
+**First full build (2026-12-12).** `build.ps1 -Stage translate` (11,061 functions), `-Stage configure` and
+`-Stage compile` exit 0: `build/native/opga-recomp.exe` (54,711,296 bytes) links against `libaurora_gx`, `pad`, `si`,
+`vi`, `mtx`, `core`, `os` and `card`. No runtime code calls CARD or AR / ARQ yet, so the linker pulls none of their
+objects (`CARDInit` / `ARInit` are not in the exe; `PADRead` is). The executable has not been run. Note: a build
+directory configured with `-DMKW_BUILD_PRODUCTS=OFF` keeps that in its cache; `build.ps1 -Stage configure` does not
+reset it (`cmake -DMKW_BUILD_PRODUCTS=ON build/native` does).
+
 ## Current blocker
 
-The OS thread layer has no GOQEAF address: `OSCreateThread`, `OSInitContext`, `OSLoadContext`, `OSExitThread`,
-`__OSTimeToSystemTime` and `__OSDefaultPowerCallback` have no Dolphin signature match for this 2004 SDK build at all
-(not even an ambiguous one), and are not in `MAP.txt` by name. What that leaves in the runtime:
-
-- `OPGA_UNBOUND` (the game's own translated function runs instead of the HLE): `OSCreateThread` (`os_thread.cpp:379`),
-  `OSExitThread` (`os_thread.cpp:405`) and `OSLoadContext` (`os_context.cpp:167`). The HLE for `OSLoadContext` exists
-  because, per its comment (`os_context.cpp:84`), the real function's privileged `mtspr` / `rfi` cannot be translated,
-  so the translated `OSLoadContext` is expected to be the first thing that breaks once thread switching starts.
-- `OPGA_TODO` (poison address, fatal when reached): `OSInitContext` and `OSExitThread` inside `OSCreateThread_HLE`
-  (`os_thread.cpp:303` / `:306`, unreachable while that HLE is unbound), `__OSTimeToSystemTime` (`os_alarm.cpp:422`),
-  `__OSDefaultPowerCallback` (`os_interrupt.cpp:403`) and `OSLoadContext` in the native-dispatch check
-  (`guest_abi/dispatch.h:235`).
-
-They have to be named from the Ghidra project `opga` (which is not open in the Ghidra GUI yet: open
-`E:\reverse_engineering\ghidra\opga.gpr`).
+The first run (M3 / M4) has not been tried: the runtime still sets up the Wii memory map, low-memory globals and the
+IOS / NAND layer, so the next step is the GameCube memory map and boot globals, then `tools/run.ps1 -Seconds 20`.
 
 ## Next steps
 
-1. Open Ghidra project `opga` and name the OS thread functions above (SDK naming batch, `projects/opga/sdk_names.tsv`),
-   then rerun `build.ps1 -Stage map` and `-Stage rebind`.
-2. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
+1. `tools/run.ps1 -Seconds 20 -Headless` once the GameCube memory map is in (step 6); read `build/logs/run.log`.
+2. The bound `OSCreateThread` HLE (`os_thread.cpp`) still has `OPGA_TODO` uses at lines 322-323 (MKWii 80347130 /
+   80385AA8): their `Memory::Contains` guard skips them, so it never runs GOQEAF's slow path (`*(0x80364A50) != 0`:
+   SRR1 |= 0x900, the FPU flag at +0x1A2, FPRs filled with -1); it also writes 0 where the game writes 0xFFFFFFFF.
+3. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
    resolve the remaining OS / VI / DVD / GX / AX TODO rows (one `opga-recomp` rebind batch per library,
    `rebind_overrides.tsv` rows citing GOQEAF instructions).
-3. `build.ps1 -Stage translate`, `configure`, `compile`: the first full link with the GameCube aurora set (M2).
 4. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
 5. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
 6. Memory map for GameCube in `memory.cpp` / `system_bridge.cpp`: no MEM2 / MEM2_PHYS / IOS regions, GameCube low-memory
@@ -115,14 +134,20 @@ None.
 <!-- metrics:begin (tools/status.mjs) -->
 ```json
 {
-  "measured": "2026-12-12T12:05:26.697Z",
-  "mapStarts": 10974,
-  "mapNamed": 546,
+  "measured": "2026-12-12T12:17:40.212Z",
+  "mapStarts": 10963,
+  "mapNamed": 553,
   "mapSdkNamed": 506,
-  "rebindMappedDistinct": 104,
-  "rebindUnbound": 255,
-  "rebindTodoDistinct": 110,
-  "executables": []
+  "rebindMappedDistinct": 109,
+  "rebindUnbound": 251,
+  "rebindTodoDistinct": 107,
+  "translatedFunctions": 11061,
+  "translateOk": true,
+  "compileErrors": 0,
+  "compileLastLine": "[546/547] Linking CXX executable opga-recomp.exe",
+  "executables": [
+    "opga-recomp.exe"
+  ]
 }
 ```
 <!-- metrics:end -->

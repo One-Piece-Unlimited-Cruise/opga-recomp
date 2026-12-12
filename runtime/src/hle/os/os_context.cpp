@@ -77,7 +77,7 @@ extern "C" void OS__SetCurrentContext_801a1e70(uint32_t contextAddr)
     }
 }
 
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801A2098, OS__ClearContext_801a2098, (uint32_t contextAddr), (contextAddr));
+PPC_NATIVE_OVERRIDE_VOID(801F75BC /*mkw:801A2098*/, OS__ClearContext_801a2098, (uint32_t contextAddr), (contextAddr));
 PPC_NATIVE_OVERRIDE_VOID(801F73C4 /*mkw:801A1E70*/, OS__SetCurrentContext_801a1e70, (uint32_t contextAddr), (contextAddr));
 OPGA_UNBOUND(REGISTER_NATIVE_FUNCTION, 0x801A98B0, OS__GetCurrentThread_801a98b0_hle);
 
@@ -164,4 +164,4 @@ extern "C" [[noreturn]] void OS__LoadContext_801a1f58(CpuContext* ctx)
     std::abort();
 }
 
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801A1F58, OS__LoadContext_801a1f58, (CpuContext* ctx), (ctx));
+PPC_NATIVE_OVERRIDE_VOID(801F74AC /*mkw:801A1F58*/, OS__LoadContext_801a1f58, (CpuContext* ctx), (ctx));

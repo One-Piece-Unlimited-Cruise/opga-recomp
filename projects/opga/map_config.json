@@ -1,8 +1,14 @@
 {
   "title": "OPGA NTSC-U (GOQEAF, GameCube)",
   "sdkRanges": [
-    ["801f5438", "80231254"],
-    ["802b8434", "802bbb9c"]
+    [
+      "801f5438",
+      "80231254"
+    ],
+    [
+      "802b8434",
+      "802bbb9c"
+    ]
   ],
   "fixed": {
     "80003154": "__start",
@@ -12,6 +18,20 @@
   },
   "notes": {
     "sdkRanges": "GOQEAF links the Dolphin (GameCube) SDK, builds Apr 5 2004 (DVD, PAD, AI, AR, ARQ, DSP, CARD, EXI, SI), Apr 7 2004 (VI) and Nov 10 2004 (OS, GX). (1) 801f5438 is the first PPCMfmsr body (7c6000a6 4e800020), base.a PPCArch.o, followed by __OSFPRInit 801f554c and OSGetConsoleType 801f5674; the span runs through OS, DVD, VI, PAD, AI, AR/ARQ, DSP, CARD, GX, DB, EXI and SI to SISetSamplingRate 80231100 and the two functions after it (802311e4 matches SIRefreshSamplingRate among others, 80231208 unnamed); 80231254 is the next Ghidra function start. (2) 802b8434 PSMTXCopy (mtx.a) to PSMTX44Concat 802bb858 and the three functions after it (802bb95c, 802bba00, 802bba70: paired-single matrix code, unnamed); 802bbb9c is the next Ghidra function start. Both ends are NOT confirmed in Ghidra project opga yet. CRI ADX / Sofdec (no Dolphin signatures) and MusyX-like snd* matches (8023cb0c, 802b2ab4..802b2f14) lie outside both spans and keep their Ghidra names.",
-    "fixed": "Dolphin signatures on the GOQEAF DOL (dsy_matches.txt) name 800032b0 __init_registers (sets r1 0x8040E490, r2 0x80400FC0, r13 0x803FFDA0), 80003340 __init_data and 8000543c __fill_mem uniquely; __start = DOL entry 80003154 (header 0xE0). memcpy is not matched uniquely (8000540c is ambiguous) and is left to Ghidra."
+    "fixed": "Dolphin signatures on the GOQEAF DOL (dsy_matches.txt) name 800032b0 __init_registers (sets r1 0x8040E490, r2 0x80400FC0, r13 0x803FFDA0), 80003340 __init_data and 8000543c __fill_mem uniquely; __start = DOL entry 80003154 (header 0xE0). memcpy is not matched uniquely (8000540c is ambiguous) and is left to Ghidra.",
+    "notStarts": "Ghidra opga turns 11 bottom-tested loops into a one-instruction thunk at the function entry plus a separate function at the loop test (found by scanning every Ghidra thunk_FUN_ entry whose target branches back between the thunk and the target, 2026-12-12). The tests are interior addresses; the first translate run failed on 802cb2f4 (\"State-free ABI ... retained CpuContext access: InvokeDirectCpu<0x802CB314u>\")."
+  },
+  "notStarts": {
+    "802cb314": "loop test of the function at 802cb2f4: 802cb2f4 is `b 802cb314`, and 802cb314 branches back into 802cb2f8..802cb310 (Ghidra opga splits it into thunk_FUN_802cb314 + FUN_802cb314)",
+    "802c754c": "loop test of the function at 802c7504: 802c7504 is `b 802c754c`, and 802c754c branches back into 802c7508..802c7548 (Ghidra opga splits it into thunk_FUN_802c754c + FUN_802c754c)",
+    "802c75a4": "loop test of the function at 802c755c: 802c755c is `b 802c75a4`, and 802c75a4 branches back into 802c7560..802c75a0 (Ghidra opga splits it into thunk_FUN_802c75a4 + FUN_802c75a4)",
+    "802c7614": "loop test of the function at 802c75b4: 802c75b4 is `b 802c7614`, and 802c7614 branches back into 802c75b8..802c7610 (Ghidra opga splits it into thunk_FUN_802c7614 + FUN_802c7614)",
+    "802c7810": "loop test of the function at 802c77b0: 802c77b0 is `b 802c7810`, and 802c7810 branches back into 802c77b4..802c780c (Ghidra opga splits it into thunk_FUN_802c7810 + FUN_802c7810)",
+    "802c78ac": "loop test of the function at 802c7870: 802c7870 is `b 802c78ac`, and 802c78ac branches back into 802c7874..802c78a8 (Ghidra opga splits it into thunk_FUN_802c78ac + FUN_802c78ac)",
+    "802c85fc": "loop test of the function at 802c85b8: 802c85b8 is `b 802c85fc`, and 802c85fc branches back into 802c85bc..802c85f8 (Ghidra opga splits it into thunk_FUN_802c85fc + FUN_802c85fc)",
+    "802cb0c8": "loop test of the function at 802cb05c: 802cb05c is `b 802cb0c8`, and 802cb0c8 branches back into 802cb060..802cb0c4 (Ghidra opga splits it into thunk_FUN_802cb0c8 + FUN_802cb0c8)",
+    "802cb108": "loop test of the function at 802cb0d4: 802cb0d4 is `b 802cb108`, and 802cb108 branches back into 802cb0d8..802cb104 (Ghidra opga splits it into thunk_FUN_802cb108 + FUN_802cb108)",
+    "802cb178": "loop test of the function at 802cb114: 802cb114 is `b 802cb178`, and 802cb178 branches back into 802cb118..802cb174 (Ghidra opga splits it into thunk_FUN_802cb178 + FUN_802cb178)",
+    "802dec5c": "loop test of the function at 802dec18: 802dec18 is `b 802dec5c`, and 802dec5c branches back into 802dec1c..802dec58 (Ghidra opga splits it into thunk_FUN_802dec5c + FUN_802dec5c)"
   }
 }

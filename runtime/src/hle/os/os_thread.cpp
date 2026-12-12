@@ -300,10 +300,10 @@ extern "C" void OSCreateThread_HLE_801a9e84(CpuContext* ctx)
             cpu->gpr[3] = threadPtr;
             cpu->gpr[4] = entryFunc;
             cpu->gpr[5] = alignedStack - 8;
-            InvokeIndirectCpu(OPGA_TODO(MKW_GADDR, 801A20BC), cpu); // OSInitContext
+            InvokeIndirectCpu(MKW_GADDR(801F75E0 /*mkw:801A20BC*/), cpu); // OSInitContext
         }
 
-        ::Memory::Write32(threadPtr + 0x84u, OPGA_TODO(MKW_GADDR, 801AA0F0)); // LR = OSExitThread
+        ::Memory::Write32(threadPtr + 0x84u, MKW_GADDR(801FCC04 /*mkw:801AA0F0*/)); // LR = OSExitThread
         ::Memory::Write32(threadPtr + 0x0Cu, entryArg);    // r3 = argument
 
         // Stack info
@@ -376,7 +376,7 @@ extern "C" void OSCreateThread_HLE_801a9e84(CpuContext* ctx)
         cpu->gpr[3] = 0; // Return failure
     }
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801A9E84, OSCreateThread_HLE_801a9e84, (CpuContext* ctx), (ctx));
+PPC_NATIVE_OVERRIDE_VOID(801FCA1C /*mkw:801A9E84*/, OSCreateThread_HLE_801a9e84, (CpuContext* ctx), (ctx));
 
 extern "C" void OSExitThread_HLE_801aa0f0(CpuContext* ctx)
 {
@@ -402,7 +402,7 @@ extern "C" void OSExitThread_HLE_801aa0f0(CpuContext* ctx)
 
     OS__RestoreInterrupts_801a65d4(irqState);
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801AA0F0, OSExitThread_HLE_801aa0f0, (CpuContext* ctx), (ctx));
+PPC_NATIVE_OVERRIDE_VOID(801FCC04 /*mkw:801AA0F0*/, OSExitThread_HLE_801aa0f0, (CpuContext* ctx), (ctx));
 
 extern "C" void OSCancelThread_HLE_801aa1d4(CpuContext* ctx)
 {

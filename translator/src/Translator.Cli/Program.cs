@@ -1604,7 +1604,11 @@ IEnumerable<uint> DiscoverTranslationTargetsCore(
 
         foreach (var target in ins.BranchTargets)
         {
-            if (emitted.Add(target))
+            // An absolute branch can name an address outside the DOL image (the GameCube SDK's __OSDBJump
+            // template is `bla 0x60`, copied to low memory and never run at its DOL address). Such a target
+            // cannot be translated; the call site still lowers to InvokeDirectCpu, which reports the missing
+            // target if it is ever reached.
+            if (IsInLoadedImage(target) && emitted.Add(target))
             {
                 yield return target;
             }
@@ -1621,12 +1625,15 @@ IEnumerable<uint> DiscoverTranslationTargetsCore(
 
     foreach (var call in linearIr.Blocks.SelectMany(static block => block.Instructions.OfType<IrCall>()))
     {
-        if (GuestTargetParser.TryParseAddress(call.Target, out var target) && emitted.Add(target))
+        if (GuestTargetParser.TryParseAddress(call.Target, out var target) && IsInLoadedImage(target) &&
+            emitted.Add(target))
         {
             yield return target;
         }
     }
 }
+
+bool IsInLoadedImage(uint address) => image.Value.Contains(address, sizeof(uint));
 
 IEnumerable<uint> DiscoverCallbackTargetsCore(
     IReadOnlyList<PpcInstruction> instructions,
