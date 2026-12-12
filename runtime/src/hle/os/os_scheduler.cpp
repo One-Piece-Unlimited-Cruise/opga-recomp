@@ -243,6 +243,7 @@ extern "C" void SelectThread_801a9c08(CpuContext* ctx)
                     Fiber::GuestFiberManager::ProcessTimerEvents(cpu);
                 }
                 ProcessAlarmQueue(cpu, 8);
+                Card_HLE_DeliverCallbacks();
                 if (::Memory::Read32(kSchedulerPendingFlagAddr) != 0) {
                     break;
                 }

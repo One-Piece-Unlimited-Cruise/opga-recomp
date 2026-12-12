@@ -39,3 +39,5 @@
 801fa238	OSDisableInterrupts	mfmsr r3; rlwinm r4,r3,0,17,15 (clear EE 0x8000); mtmsr r4; rlwinm r3,r3,17,31,31 (old EE); blr
 801fa24c	OSEnableInterrupts	mfmsr r3; ori r4,r3,0x8000; mtmsr r4; rlwinm r3,r3,17,31,31; blr
 801fa260	OSRestoreInterrupts	cmpwi r3,0; mfmsr r4; beq -> rlwinm r5,r4,0,17,15 (clear EE) else ori r5,r4,0x8000; mtmsr r5; rlwinm r3,r4,17,31,31; blr
+8020afd0	CARDGetResultCode	returns *(s32*)(0x80365B24 + chan * 0x110) (__CARDBlock[chan].result) for chan 0-1, else -128 (CARD_RESULT_FATAL_ERROR)
+8020dc28	CARDCheckAsync	calls CARDCheckExAsync 8020D698 with a stack word for xferBytes and its callback

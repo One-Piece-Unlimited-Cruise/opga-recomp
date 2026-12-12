@@ -234,32 +234,59 @@ stopped on "MMIO read blocked (non-GPU)" at `0xCC003024`. Correction (later the 
   and INTSR writes stay blocked; `opga_memory_access_tests gc-pi` covers it.
 - Run: past the controller poll; the next stop is a later call in the same main-loop iteration, on the memory card.
 
+### Memory card
+
+- `hle/storage/card_bridge.cpp` (`include/hle/card_bridge.h`): the game's CARD API with guest addresses on aurora's CARD
+  library (`aurora::card`, GCI folder per slot: `<user data>/USA/Card A`, created and formatted by `CARDInit`; slot B
+  is absent). It translates `CARDFileInfo` / `CARDStat` (big-endian SDK layouts) and guest buffers, completes every
+  operation at once and keeps a result code per slot. File operations answer NOCARD on a slot that is not attached (FATAL_ERROR
+  before `CARDInit`); a mount that ends BROKEN or ENCODING leaves the slot attached, as GOQEAF's mount callback does,
+  so check and format still work. The synchronous calls set the result code too. Every value GOQEAF's card code reads matches
+  what GOQEAF's CARD library gives it; the start errors returned directly and the known differences (start errors
+  arriving through the result code, no access check, CARDStat offsets and CARDFileInfo offset / length / iBlock that
+  the game never reads, and the save time stamp GOQEAF writes on each save while aurora keeps the creation time) are
+  listed in `card_bridge.h`. Before `CARDInit` the result code is 0 and `CARDUnmount` answers FATAL_ERROR. aurora's
+  format on a GCI folder erases no files (GOQEAF formats only after a BROKEN / ENCODING check and the player's yes;
+  aurora reports BROKEN only for more than 127 files).
+- `hle/opga/card.cpp` replaces `CARDInit` 8020ADC8, `CARDGetResultCode` 8020AFD0, `CARDFreeBlocks` 8020B000,
+  `CARDCheckExAsync` 8020D698 (`CARDCheckAsync` 8020DC28 calls it), `CARDProbeEx` 8020DD1C, `CARDMountAsync` 8020E424,
+  `CARDUnmount` 8020E660, `CARDFormatAsync` 8020EEA8, `CARDOpen` 8020F364, `CARDClose` 8020F480, `CARDCreateAsync`
+  8020F60C, `CARDReadAsync` 8020FB14, `CARDWriteAsync` 8020FE78, `CARDDeleteAsync` 80210030, `CARDGetStatus` 80210338
+  and `CARDSetStatusAsync` 8021044C: every CARD call the game makes. A guest callback, if given, is queued and
+  delivered like the EXI interrupt that ends a real CARD operation (`Card_HLE_DeliverCallbacks`, from the interrupt
+  delivery on re-enable and the scheduler's idle loop). GOQEAF passes none and polls `CARDGetResultCode`; besides the
+  state machine 802E3288, `802E4718` waits on it and `802E47C8` probes each frame. The file sits in `hle/opga/` because `tools/rebind-runtime.mjs`
+  would otherwise read the GOQEAF addresses as MKWii ones and unbind them.
+- `opga_card_bridge_tests` drives the bridge against a temporary GCI folder: probe, mount, check, free blocks, create,
+  write, read back, a `CARDStat` round trip of the fields `CARDSetStatus` takes, `iBlock` written as 0 (aurora reports no
+  start block), `chan` = -1 after a failed open and after close (close then answers READY, as GOQEAF's does),
+  reopen, delete, unmount. aurora's CARD sources are compiled into the test with
+  aurora's logging and io units instead of linking `aurora_core`.
+- check-bindings 142/142. Run: the per-frame card probe passes. The main loop now runs: 20 s headless with no stop,
+  60 `GXCopyDisp` per second. `CARD: initialized for GOQEAF`, no mount yet; the card folder is created and empty.
+
 ## Current blocker
 
-The main loop's per-frame call `802E6634` (at `8007F3A8`) -> `802E47C8` -> `CARDProbeEx` 8020DD1C -> `EXIProbeEx`
-8022E45C -> `__EXIProbe` 8022E268 reads the EXI channel status register (0xCC006800 + channel * 0x14, at 8022E2B8)
--> "MMIO read blocked" (the runtime aborts, `crash_sigabrt.txt`). The runtime has no CARD layer yet: aurora's CARD
-library (`aurora::card`, GCI files on the host) is linked but nothing routes the game's CARD API to it.
+None that stops the run. The window shows a black frame at 60 FPS: the main loop presents frames, but nothing it
+draws reaches the screen yet. The GX display-list HLEs still use the RVL display-list globals, and the drawing path
+has not been checked against GOQEAF. Audio is silent: the AX mixer stops at the first GameCube AX command
+(0x8176).
 
 ## Next steps
 
-1. Saves: route GOQEAF's CARD API (`CARDInit` 8020ADC8, `CARDProbeEx` 8020DD1C, `CARDMountAsync` 8020E424,
-   `CARDCheckExAsync` 8020D698, `CARDFreeBlocks` 8020B000, `CARDOpen` / `CARDClose` / `CARDCreateAsync` / `CARDReadAsync` /
-   `CARDWriteAsync` / `CARDDeleteAsync` / `CARDGetStatus` / `CARDSetStatusAsync` / `CARDFormatAsync`, `CARDUnmount`) to
-   aurora::card, with GCI files per game under the user data folder (see "Current blocker").
+1. First visible frame: the GX display lists (`GXBeginDisplayList` / `GXEndDisplayList` HLEs still use the RVL DL FIFO
+   globals), then the first presented frame.
 2. Audio output: the sound driver's `0xBABE` command-list mails already reach the AX mixer (`ax_mix.cpp` `HandleMail`),
    which stops on the first GameCube command it does not know (log: "unknown AX command 0x8176"). Teach it the GameCube
    AX microcode 0x4e8a8b21 (command set, PB layout without `lpf`, mixer-control bits); then CRI ADX.
-3. Continue the GX port: display lists (`GXBeginDisplayList` / `GXEndDisplayList` HLEs still use the RVL DL FIFO
-   globals), then the first presented frame.
-4. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
+3. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
    resolve the remaining OS / VI / DVD / GX / AX TODO rows (one `opga-recomp` rebind batch per library,
    `rebind_overrides.tsv` rows citing GOQEAF instructions).
-5. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
-6. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
-7. Port the input layer: `hle/input/pad.cpp` routes PADRead to aurora's PAD (aurora::pad), with the keyboard / mouse
+4. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
+5. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
+6. Port the input layer: `hle/input/pad.cpp` routes PADRead to aurora's PAD (aurora::pad), with the keyboard / mouse
    bindings of `input_bindings` mapped to the GameCube controller.
-8. The launcher (Windows, Linux, macOS) still validates and extracts a Wii disc into `assets/DATA`; teach it the
+7. The launcher (Windows, Linux, macOS) still validates and extracts a Wii disc into `assets/DATA`; teach it the
    GameCube layout and drop the SYSCONF / NAND steps.
 
 ## Temporary debug edits

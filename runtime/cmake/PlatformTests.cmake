@@ -85,6 +85,38 @@ endif()
 add_test(NAME opga_memory_access_tests COMMAND opga_memory_access_tests)
 set_tests_properties(opga_memory_access_tests PROPERTIES TIMEOUT 60)
 
+# Memory card bridge on aurora::card (GCI folder in a temporary directory). aurora's CARD sources are compiled in with
+# the two core units they use (logging, io) instead of linking aurora_core, which carries the renderer.
+if(TARGET aurora_card)
+    get_target_property(_opga_card_sources aurora_card SOURCES)
+    get_target_property(_opga_aurora_dir aurora_card SOURCE_DIR)
+    list(TRANSFORM _opga_card_sources PREPEND "${_opga_aurora_dir}/")
+    add_executable(opga_card_bridge_tests
+        "${MKW_TEST_RUNTIME_DIR}/tests/card_bridge_tests.cpp"
+        "${MKW_TEST_RUNTIME_DIR}/tests/card_bridge_aurora_stubs.cpp"
+        "${MKW_TEST_RUNTIME_DIR}/src/hle/storage/card_bridge.cpp"
+        "${MKW_TEST_RUNTIME_DIR}/src/memory.cpp"
+        "${MKW_TEST_RUNTIME_DIR}/src/hle/storage/gc_di_regs.cpp"
+        "${MKW_MEMORY_TEST_MAPPING_SOURCE}"
+        ${_opga_card_sources}
+        "${_opga_aurora_dir}/lib/logging.cpp"
+        "${_opga_aurora_dir}/lib/io.cpp")
+    target_include_directories(opga_card_bridge_tests PRIVATE
+        "${MKW_TEST_RUNTIME_DIR}/include" "${_opga_aurora_dir}/include")
+    target_compile_features(opga_card_bridge_tests PRIVATE cxx_std_20)
+    target_compile_definitions(opga_card_bridge_tests PRIVATE TARGET_PC=1)
+    target_link_libraries(opga_card_bridge_tests PRIVATE fmt::fmt ${AURORA_SDL3_TARGET} Threads::Threads)
+    if(MKW_PLATFORM_WINDOWS)
+        target_link_libraries(opga_card_bridge_tests PRIVATE dbghelp)
+    endif()
+    set_target_properties(opga_card_bridge_tests PROPERTIES UNITY_BUILD OFF)
+    if(COMMAND aurora_copy_runtime_dlls)
+        aurora_copy_runtime_dlls(opga_card_bridge_tests)
+    endif()
+    add_test(NAME opga_card_bridge_tests COMMAND opga_card_bridge_tests)
+    set_tests_properties(opga_card_bridge_tests PROPERTIES TIMEOUT 60)
+endif()
+
 add_executable(opga_nand_guest_path_tests "${MKW_TEST_RUNTIME_DIR}/tests/nand_guest_path_tests.cpp")
 target_include_directories(opga_nand_guest_path_tests PRIVATE "${MKW_TEST_RUNTIME_DIR}/include")
 target_compile_features(opga_nand_guest_path_tests PRIVATE cxx_std_17)

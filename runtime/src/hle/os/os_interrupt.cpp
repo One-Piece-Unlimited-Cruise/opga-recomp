@@ -125,6 +125,7 @@ void DeliverDueInterruptsOnEnable()
         VI_HLE_ProcessRetracesDeferred(1);
         OS_HLE_ProcessAlarmsDeferred(8);
         Audio_HLE_PollDeferred();
+        Card_HLE_DeliverCallbacks();
     } catch (...) {
         t_deliveringInterrupts = false;
         OS__RestoreInterrupts_801a65d4(1);

@@ -26,6 +26,8 @@ void Audio_HLE_Poll(CpuContext* ctx);
 // OS_HLE_ProcessAlarmsDeferred does, so it is safe to call from the middle of an
 // arbitrary translated function.
 void Audio_HLE_PollDeferred();
+// Callbacks of finished CARD operations (hle/opga/card.cpp), delivered like the EXI interrupt.
+extern "C" void Card_HLE_DeliverCallbacks();
 bool OS_HLE_InterruptsEnabled() noexcept;
 extern "C" void OS_HLE_ProcessAlarmsDeferred(int maxToProcess);
 extern "C" void OS_HLE_BeginDeferredGuestCallbacks();
