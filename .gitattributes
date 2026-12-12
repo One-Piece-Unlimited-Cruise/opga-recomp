@@ -1,0 +1,18 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Windows scripts keep CRLF
+*.ps1 text eol=crlf
+
+# Binary assets
+*.bin binary
+*.db binary
+*.png binary
+
+# Generated tables
+projects/opga/MAP.txt linguist-generated=true
+projects/opga/dsy_matches.txt linguist-generated=true
+projects/opga/ghidra_functions.txt linguist-generated=true
+projects/opga/map_report.json linguist-generated=true
+projects/opga/rebind_report.md linguist-generated=true
+projects/mkwii-reference/MAP.txt linguist-generated=true

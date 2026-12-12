@@ -1,0 +1,275 @@
+# Public One Piece: Recompiled Grand Adventure product graph.
+#
+# The translator owns the translated build graph. Mario Kart's profile-neutral
+# functions are compiled once into opga_base_shared; only callers whose direct
+# ABI differs between profiles receive small base/RR variants.
+
+# Per-game data the runtime reads but does not own. Kept out of the runtime
+# library so that library stays game-independent (and can be precompiled).
+set(MKW_GAME_DATA_SOURCES "")
+set(DATA_INIT_FILE "${MKW_RUNTIME_SOURCE_DIR}/../generated/data_sections_init.cpp")
+set(DATA_INIT_BLOB_ASM "${MKW_RUNTIME_SOURCE_DIR}/../generated/data_sections_init_blobs.S")
+if(EXISTS "${DATA_INIT_FILE}")
+    list(APPEND MKW_GAME_DATA_SOURCES "${DATA_INIT_FILE}")
+endif()
+# Crash-report symbolization table emitted by generate-data-init. The stub
+# (deliberately outside the globbed src/ tree so it is never picked up twice)
+# keeps link succeeding when the generated table has not been produced yet.
+set(GUEST_SYMBOL_TABLE_FILE "${MKW_RUNTIME_SOURCE_DIR}/../generated/guest_symbol_table.cpp")
+if(EXISTS "${GUEST_SYMBOL_TABLE_FILE}")
+    list(APPEND MKW_GAME_DATA_SOURCES "${GUEST_SYMBOL_TABLE_FILE}")
+else()
+    list(APPEND MKW_GAME_DATA_SOURCES "${MKW_RUNTIME_SOURCE_DIR}/cmake/guest_symbol_table_stub.cpp")
+endif()
+if(EXISTS "${DATA_INIT_BLOB_ASM}")
+    enable_language(ASM)
+    set_source_files_properties("${DATA_INIT_BLOB_ASM}" PROPERTIES LANGUAGE ASM SKIP_UNITY_BUILD_INCLUSION ON)
+    list(APPEND MKW_GAME_DATA_SOURCES "${DATA_INIT_BLOB_ASM}")
+endif()
+# Runtime glue that depends on generated/ headers (e.g. RuntimeConfig.h).
+file(GLOB MKW_GAME_GLUE_SOURCES CONFIGURE_DEPENDS "${MKW_RUNTIME_SOURCE_DIR}/game/*.cpp")
+list(APPEND MKW_GAME_DATA_SOURCES ${MKW_GAME_GLUE_SOURCES})
+
+if(MKW_PLATFORM_MACOS)
+    find_library(MKW_IOKIT_FRAMEWORK IOKit REQUIRED)
+    find_library(MKW_COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
+endif()
+
+function(mkw_apply_translated_compile_options target)
+    target_compile_options(${target} PRIVATE
+        -O2 ${MKW_TRANSLATED_PPC_FP_OPTIONS} -fno-slp-vectorize -mllvm -hot-cold-split=true -w -pipe)
+endfunction()
+
+# Translated shard TUs are the memory-hungry compiles; everything else in the build is
+# comparatively small. A dedicated Ninja job pool caps how many of them run at once so the
+# global parallelism can use every core for the cheap TUs without the memory ceiling being a
+# guess. The pool depth is per-machine (derived from installed RAM by LocalBuild.ps1) and is
+# deliberately not part of the canonical flag set: it changes scheduling, never output bytes.
+if(MKW_TRANSLATED_COMPILE_JOBS GREATER 0)
+    set_property(GLOBAL APPEND PROPERTY JOB_POOLS "mkw_translated=${MKW_TRANSLATED_COMPILE_JOBS}")
+endif()
+
+function(mkw_bound_translated_compiles target)
+    if(MKW_TRANSLATED_COMPILE_JOBS GREATER 0)
+        set_property(TARGET ${target} PROPERTY JOB_POOL_COMPILE mkw_translated)
+    endif()
+endfunction()
+
+function(mkw_configure_translated_target target)
+    mkw_configure_object_target(${target})
+    mkw_apply_translated_compile_options(${target})
+    mkw_bound_translated_compiles(${target})
+endfunction()
+
+mkw_select_runtime_provider()
+if(MKW_RUNTIME_USE_PREBUILT)
+    mkw_import_prebuilt_runtime(opga_runtime_prebuilt "${MKW_NP_RUNTIME_ARCHIVE_PATH}")
+    # A replacement archive can carry an older mtime than the last link, so relink on fingerprint change.
+    set(MKW_RUNTIME_PREBUILT_STAMP "${CMAKE_BINARY_DIR}/opga_runtime_prebuilt.stamp")
+    file(CONFIGURE OUTPUT "${MKW_RUNTIME_PREBUILT_STAMP}" CONTENT "${MKW_NP_RUNTIME_FINGERPRINT}\n")
+else()
+    mkw_add_runtime_library(opga_runtime_common OBJECT ${SOURCES})
+endif()
+
+add_library(opga_game_data OBJECT ${MKW_GAME_DATA_SOURCES})
+mkw_configure_object_target(opga_game_data)
+target_compile_features(opga_game_data PRIVATE cxx_std_20)
+target_compile_definitions(opga_game_data PRIVATE
+    SDL_MAIN_HANDLED
+    _DISABLE_STRING_ANNOTATION _DISABLE_VECTOR_ANNOTATION)
+if(MKW_SETUP_VERSION)
+    set_property(SOURCE "${MKW_RUNTIME_SOURCE_DIR}/game/setup_version.cpp" APPEND PROPERTY
+        COMPILE_DEFINITIONS "MKW_SETUP_VERSION=\"${MKW_SETUP_VERSION}\"")
+endif()
+mkw_runtime_link_dependencies(opga_game_data PRIVATE)
+set_target_properties(opga_game_data PROPERTIES UNITY_BUILD OFF)
+mkw_apply_common_compile_options(opga_game_data)
+
+# Host ISA guard deliberately keeps the plain baseline ISA and checks the
+# selected x86 profile before optional instructions can execute. AArch64 has
+# no equivalent optional ISA floor to probe: NEON/FMA are architectural
+# requirements.
+if(MKW_HOST_IS_X86_64)
+    add_library(opga_cpu_baseline OBJECT "${MKW_CPU_BASELINE_SOURCE}")
+    target_compile_features(opga_cpu_baseline PRIVATE cxx_std_17)
+    set_target_properties(opga_cpu_baseline PROPERTIES UNITY_BUILD OFF)
+    target_compile_options(opga_cpu_baseline PRIVATE -w)
+    if(MKW_X86_CPU_PROFILE STREQUAL "v2")
+        target_compile_definitions(opga_cpu_baseline PRIVATE MKW_X86_CPU_PROFILE_V2=1)
+    endif()
+endif()
+
+if(NOT MKW_BASE_COMMON_SHARDS)
+    message(FATAL_ERROR "Translator build graph contains no shared base shards")
+endif()
+
+# Translated code compiles against the guest ABI surface only, so runtime
+# implementation edits do not invalidate its PCH.
+set(MKW_TRANSLATED_PCH "${MKW_RUNTIME_SOURCE_DIR}/include/guest_abi/guest_abi_pch.h")
+if(NOT EXISTS "${MKW_TRANSLATED_PCH}")
+    set(MKW_TRANSLATED_PCH "${MKW_RUNTIME_SOURCE_DIR}/include/mkw_pch.h")
+endif()
+
+add_library(opga_base_shared STATIC ${MKW_BASE_COMMON_SHARDS})
+mkw_configure_translated_target(opga_base_shared)
+target_precompile_headers(opga_base_shared PRIVATE "${MKW_TRANSLATED_PCH}")
+
+# Registration and indirect-dispatch tables are translator output too; they
+# compile with the translated configuration rather than inside the products.
+add_library(opga_base_registration OBJECT ${MKW_BASE_REGISTRATION_SOURCES})
+mkw_configure_translated_target(opga_base_registration)
+target_precompile_headers(opga_base_registration REUSE_FROM opga_base_shared)
+
+if(MKW_BASE_PORTABLE_SENSITIVE_SHARDS)
+    add_library(opga_base_sensitive OBJECT ${MKW_BASE_PORTABLE_SENSITIVE_SHARDS})
+    mkw_configure_translated_target(opga_base_sensitive)
+    target_precompile_headers(opga_base_sensitive REUSE_FROM opga_base_shared)
+endif()
+
+function(mkw_configure_product target)
+    if(TARGET opga_runtime_common)
+        target_sources(${target} PRIVATE $<TARGET_OBJECTS:opga_runtime_common>)
+    else()
+        # Natives self-register from static constructors, so every archive
+        # member must be kept. Listed before opga_base_shared so single-pass
+        # linkers resolve the runtime's references to translated functions.
+        target_link_libraries(${target} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,opga_runtime_prebuilt>")
+        set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${MKW_RUNTIME_PREBUILT_STAMP}")
+    endif()
+    target_sources(${target} PRIVATE $<TARGET_OBJECTS:opga_game_data>)
+    # Startup CPU check. Must stay a separate object library so it keeps the
+    # plain baseline ISA while everything around it is built for x86-64-v3.
+    if(MKW_HOST_IS_X86_64)
+        target_sources(${target} PRIVATE $<TARGET_OBJECTS:opga_cpu_baseline>)
+    endif()
+    target_include_directories(${target} PRIVATE
+        "${MKW_RUNTIME_SOURCE_DIR}/include"
+        "${MKW_RUNTIME_SOURCE_DIR}/src"
+        # Workspace root, so translator output is spelled "generated/<x>.h"
+        # instead of a ../ chain whose depth depends on the includer.
+        "${MKW_RUNTIME_SOURCE_DIR}/.."
+        "${MKW_AURORA_DIR}/include")
+    target_compile_definitions(${target} PRIVATE
+        SDL_MAIN_HANDLED _DISABLE_STRING_ANNOTATION _DISABLE_VECTOR_ANNOTATION TARGET_PC)
+    target_compile_features(${target} PRIVATE cxx_std_20)
+    mkw_apply_common_compile_options(${target})
+    target_link_libraries(${target} PRIVATE
+        opga_platform opga_base_shared opga::pugixml opga::toml11)
+
+    target_link_libraries(${target} PRIVATE
+        ${MKW_AURORA_LINK_TARGETS})
+    if(MKW_PLATFORM_MACOS)
+        target_link_libraries(${target} PRIVATE
+            "${MKW_IOKIT_FRAMEWORK}" "${MKW_COREFOUNDATION_FRAMEWORK}" "${MKW_COREAUDIO_FRAMEWORK}")
+        target_link_options(${target} PRIVATE
+            "LINKER:-U,_OBJC_CLASS_$_MTLLogStateDescriptor")
+    endif()
+    if(EXISTS "${MKW_AURORA_DIR}/cmake/AuroraCopyRuntimeDLLs.cmake")
+        include("${MKW_AURORA_DIR}/cmake/AuroraCopyRuntimeDLLs.cmake")
+        aurora_copy_runtime_dlls(${target})
+    endif()
+    if(TARGET sqlite3)
+        get_target_property(MKW_SQLITE_TARGET_TYPE sqlite3 TYPE)
+    endif()
+    if(TARGET sqlite3 AND
+       (MKW_SQLITE_TARGET_TYPE STREQUAL "SHARED_LIBRARY" OR
+        MKW_SQLITE_TARGET_TYPE STREQUAL "MODULE_LIBRARY"))
+        add_custom_command(TARGET ${target} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:sqlite3> $<TARGET_FILE_DIR:${target}> VERBATIM)
+    endif()
+
+    if(MKW_PLATFORM_WINDOWS)
+        target_link_libraries(${target} PRIVATE
+            dbghelp user32 winmm windowsapp bthprops)
+
+        set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE TRUE)
+    elseif(MKW_PLATFORM_LINUX OR MKW_PLATFORM_MACOS_X86_64)
+        # opga_runtime_common is an OBJECT library: opga_recomp only pulls in its .o
+        # files via $<TARGET_OBJECTS:>, which does not propagate opga_runtime_common's own
+        # target_link_libraries (object libraries don't carry usage requirements to a consumer
+        # that isn't itself linked against as a target). fiber_manager.cpp's co_* calls live in
+        # those objects, so the actual executable link needs opga::libco directly, same as it
+        # needs it independently of that first `if(WIN32)` branch above. ${CMAKE_DL_LIBS} is
+        # here for the same reason: music_attenuation.cpp's dlopen(libdbus-1) lives in those
+        # objects (empty string on glibc >= 2.34, where dl* is in libc).
+        target_link_libraries(${target} PRIVATE opga::libco ${CMAKE_DL_LIBS})
+    endif()
+    if(MKW_PLATFORM_WINDOWS)
+        foreach(runtime_dll libc++.dll libunwind.dll)
+            execute_process(
+                COMMAND "${CMAKE_CXX_COMPILER}" "--print-file-name=${runtime_dll}"
+                OUTPUT_VARIABLE runtime_dll_path
+                OUTPUT_STRIP_TRAILING_WHITESPACE)
+            if(NOT EXISTS "${runtime_dll_path}")
+                get_filename_component(mkw_compiler_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
+                set(runtime_dll_path "${mkw_compiler_bin}/${runtime_dll}")
+            endif()
+            if(NOT EXISTS "${runtime_dll_path}")
+                message(FATAL_ERROR "llvm-mingw runtime DLL not found: ${runtime_dll}")
+            endif()
+            add_custom_command(TARGET ${target} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${runtime_dll_path}" $<TARGET_FILE_DIR:${target}> VERBATIM)
+        endforeach()
+    endif()
+
+    set(MKW_DSP_COEFFICIENT_ROM "${MKW_RUNTIME_SOURCE_DIR}/assets/dsp/dsp_coef.bin")
+    if(NOT EXISTS "${MKW_DSP_COEFFICIENT_ROM}")
+        message(FATAL_ERROR "Missing Wii DSP coefficient ROM: ${MKW_DSP_COEFFICIENT_ROM}")
+    endif()
+    file(SHA256 "${MKW_DSP_COEFFICIENT_ROM}" MKW_DSP_COEFFICIENT_ROM_SHA256)
+    if(NOT MKW_DSP_COEFFICIENT_ROM_SHA256 STREQUAL
+       "d7741279c2e8ec5c5fb318f8fbdd6de6bf583520d288e836a5383233a4238179")
+        message(FATAL_ERROR "Wii DSP coefficient ROM hash mismatch: ${MKW_DSP_COEFFICIENT_ROM_SHA256}")
+    endif()
+    add_custom_command(TARGET ${target} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${MKW_DSP_COEFFICIENT_ROM}" "$<TARGET_FILE_DIR:${target}>/dsp_coef.bin" VERBATIM)
+
+endfunction()
+
+if(MKW_PLATFORM_WINDOWS)
+    enable_language(RC)
+endif()
+
+# Own object library so the products' C++ options never reach the resource compiler.
+function(mkw_add_product_icon target)
+    if(MKW_PLATFORM_WINDOWS)
+        # The product icon is the game's own save icon, generated from the user's dump by tools/make-icon.mjs
+        # (build.ps1 configure stage) into OPGA_ICON_DIR; game art is never committed to runtime/resources.
+        set(rc "${OPGA_ICON_DIR}/${target}.rc")
+        if(NOT OPGA_ICON_DIR OR NOT EXISTS "${rc}")
+            set(rc "${MKW_RUNTIME_SOURCE_DIR}/resources/${target}.rc")
+        endif()
+        if(NOT EXISTS "${rc}")
+            message(WARNING "${target}: no icon resource (run tools/make-icon.mjs or build.ps1 -Stage configure)")
+            return()
+        endif()
+        add_library(${target}_icon OBJECT "${rc}")
+        get_filename_component(rcDir "${rc}" DIRECTORY)
+        if(EXISTS "${rcDir}/${target}.ico")
+            set_source_files_properties("${rc}" PROPERTIES OBJECT_DEPENDS "${rcDir}/${target}.ico")
+        endif()
+        target_sources(${target} PRIVATE $<TARGET_OBJECTS:${target}_icon>)
+    endif()
+endfunction()
+
+add_executable(opga_recomp "${MKW_BASE_PRODUCT_SOURCE}")
+mkw_configure_product(opga_recomp)
+# The binary is opga-recomp.exe.
+set_target_properties(opga_recomp PROPERTIES OUTPUT_NAME "opga-recomp")
+mkw_add_product_icon(opga_recomp)
+target_sources(opga_recomp PRIVATE $<TARGET_OBJECTS:opga_base_registration>)
+target_precompile_headers(opga_recomp PRIVATE
+    "${MKW_RUNTIME_SOURCE_DIR}/include/mkw_pch.h")
+if(TARGET opga_base_sensitive)
+    target_sources(opga_recomp PRIVATE $<TARGET_OBJECTS:opga_base_sensitive>)
+endif()
+
+# opga_runtime_common gets the same flags from mkw_add_runtime_library.
+set(MKW_ALL_BUILD_TARGETS
+    opga_game_data opga_base_shared opga_base_registration opga_base_sensitive opga_recomp)
+foreach(target IN LISTS MKW_ALL_BUILD_TARGETS)
+    if(TARGET ${target})
+        mkw_apply_baseline_arch(${target})
+    endif()
+endforeach()

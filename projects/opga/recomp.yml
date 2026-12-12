@@ -1,0 +1,36 @@
+schema_version: 1
+workspace_root: ../..
+
+project:
+  id: opga-goqeaf
+  display_name: One Piece Grand Adventure NTSC-U (GameCube)
+  game_id: GOQEAF
+
+memory:
+  base: 0x80000000
+  size: 0x01800000          # GameCube MEM1 (24 MiB), the only main memory; DOL + bss end at 0x803FE490 (bss 0x80363140 + 0x9B350)
+  sda_base: 0x803FFDA0      # r13, 80003334/80003338 (lis 0x803F / ori 0xFDA0) = data6 0x803F7DA0 + 0x8000
+  sda2_base: 0x80400FC0     # r2,  8000332C/80003330 (lis 0x8040 / ori 0x0FC0) = data7 0x803F8FC0 + 0x8000
+
+inputs:
+  dol:
+    # sys/main.dol of the GameCube disc extracted with wit into data/extract at the repo root (3,562,752 bytes; no partitions)
+    path: data/extract/sys/main.dol
+    sha256: 758d996a463e2a2396e12fce4de0c6e992ec13f65c8e6a0fc9c7b833890091ea
+
+translation:
+  entry_points:
+    - 0x80003154            # __start (DOL entry, header 0xE0)
+  function_map:
+    path: projects/opga/MAP.txt
+  allow_unsupported_instructions: false
+
+runtime:
+  native_registration_root: runtime/src
+  native_abi_directories: []
+
+output:
+  root: generated
+  functions: functions
+  runtime_config: RuntimeConfig.h
+  data_initializer: data_sections_init.cpp

@@ -1,0 +1,65 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  translator:
+    name: Translator (build + test)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Restore
+        run: dotnet restore translator/Translator.sln
+
+      - name: Build
+        run: dotnet build translator/Translator.sln -c Release --no-restore
+
+      - name: Test
+        run: dotnet test translator/Translator.sln -c Release --no-build --verbosity normal
+
+  tools:
+    name: Tools (binding check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Check HLE bindings against the function map
+        run: node tools/check-bindings.mjs
+
+      # Commits made on Windows (core.fileMode=false) store new scripts as 100644. The release jobs
+      # run them directly, so a missing executable bit only surfaces as "Permission denied" at tag time.
+      - name: Check that scripts are stored executable
+        shell: bash
+        run: |
+          status=0
+          while IFS= read -r f; do
+            if [[ "$(head -c2 -- "$f")" == '#!' ]]; then
+              echo "::error file=$f::script has a shebang but is stored without the executable bit (git update-index --chmod=+x)"
+              status=1
+            fi
+          done < <(git ls-files -s -- . ':!:third_party' | awk '$1 == "100644" { sub(/^[^\t]*\t/, ""); print }')
+          exit $status

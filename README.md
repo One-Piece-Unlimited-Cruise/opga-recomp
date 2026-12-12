@@ -1,0 +1,143 @@
+# One Piece: Recompiled Grand Adventure
+
+<p align="center">
+  <img alt="Windows 10 / 11, x64" src="https://img.shields.io/badge/Windows-10%20%2F%2011%20%C2%B7%20x64-0078D4">
+  <img alt="PowerPC static recompilation" src="https://img.shields.io/badge/PowerPC-static%20recompilation-FF9F0A">
+  <img alt="Status: scaffold" src="https://img.shields.io/badge/status-scaffold-E3B341">
+  <a href="LICENSE"><img alt="License: GPLv3" src="https://img.shields.io/badge/license-GPLv3-2EA44F?logo=gnu&amp;logoColor=white"></a>
+</p>
+
+A native PC build of **Shonen Jump's One Piece: Grand Adventure** (GameCube, NTSC-U `GOQEAF`), made with static
+recompilation: the game's `main.dol` is translated to C++ ahead of time and compiled into a normal Windows executable.
+
+There is no emulator in the loop, no interpreter, no JIT and no PowerPC code at run time.
+
+> [!IMPORTANT]
+> There is no game code, no assets and no game data anywhere in this repository.
+> You need your own dump of the NTSC-U disc. The translation runs on your machine against your dump, and nothing in this
+> project uploads anything.
+
+---
+
+## State
+
+> [!WARNING]
+> Version 0.1.0, a scaffold. The code base is the One Piece: Recompiled Adventure (Wii, Unlimited Adventure) 1.0.0
+> tree, renamed for this game, with its game-specific modules removed. OPGA is a **GameCube** game, so the Wii parts
+> of the runtime (IOS, NAND, the virtual Wii Remote, MEM2) still have to be replaced with their GameCube counterparts
+> (DVD on the disc root, CARD memory-card saves, the GameCube controller through PAD, ARAM). Nothing boots yet.
+> [STATUS.md](STATUS.md) has what is done, the port plan and the next step.
+
+What is set up for GameCube already:
+
+- **The translator manifest** `projects/opga/recomp.yml`: GOQEAF `main.dol` hash, 24 MiB MEM1, SDA bases, entry
+  `0x80003154`.
+- **The function map** `projects/opga/MAP.txt`: 10,974 function starts from the `opga` Ghidra project, 506 Dolphin SDK
+  names from Dolphin's signature database (two SDK spans in `projects/opga/map_config.json`).
+- **aurora for GameCube**: aurora's Dolphin (GameCube) SDK side (`AURORA_TARGET_RVL` off), its memory-card library
+  (`aurora::card`) and its OS / ARAM layer (`aurora::os`, `AR` / `ARQ` with 16 MiB of ARAM) are built and linked, beside
+  GX, VI, PAD and SI.
+
+## Requirements
+
+- Windows 10 or 11, 64-bit
+- A GPU with Direct3D 12 or Vulkan support
+- A clean, unmodified **NTSC-U `GOQEAF`** disc image of One Piece: Grand Adventure, dumped by you.
+  `main.dol` is checked by SHA-256 (`projects/opga/recomp.yml`); any other region or a modified executable is rejected.
+
+> [!NOTE]
+> Nobody here will tell you where to get the game. Dumping your own disc is on you, and links to game files won't be
+> provided or tolerated.
+
+## Building from source
+
+Owning the game is still required even if you compile everything yourself.
+
+You'll need: .NET 11 SDK, Node.js 20+, CMake 3.25+, Ninja and LLVM-MinGW clang
+(`winget install MartinStorsjo.LLVM-MinGW.UCRT`, or point `OPGA_LLVM_MINGW` at its `bin` folder).
+
+1. Extract your disc into `data/extract` at the repository root, so that `data/extract/sys/main.dol` and
+   `data/extract/files/` exist (a GameCube disc has no partitions). With Wiimm's ISO Tools:
+   `wit extract <your image> <temp>` and move `<temp>/P-GOQE/sys` and `<temp>/P-GOQE/files` into `data/extract/`.
+   `data/` is ignored by git; it can be a folder or a directory link.
+2. Put Dolphin's `Sys/totaldb.dsy` at `data/totaldb.dsy` (or point `OPGA_DOLPHIN_DSY` at it) if you want to rerun `map`.
+3. Translate and compile:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/build.ps1 -Stage translate
+powershell -ExecutionPolicy Bypass -File tools/build.ps1 -Stage configure
+powershell -ExecutionPolicy Bypass -File tools/build.ps1 -Stage compile
+```
+
+The full pipeline is `map` → `rebind` → `translate` → `configure` → `compile` (`tools/build.ps1` with no `-Stage`
+runs all of them). `map` and `rebind` regenerate files that are committed: `map` needs `data/totaldb.dsy` and the
+Ghidra function list `projects/opga/ghidra_functions.txt`. Logs go to `build/logs/<stage>.log`.
+
+The translator builds and tests on its own, with no game data:
+
+```powershell
+dotnet build translator/Translator.sln -c Release
+dotnet test translator/Translator.sln -c Release
+```
+
+### Layout
+
+| Path | What |
+|---|---|
+| `translator/` | C# translator: DOL → IR/SSA → one C++ function per guest function |
+| `runtime/` | C++ runtime: HLE of the SDK (still the Wii RVL SDK + IOS of the base) and game HLE in `runtime/src/hle/opga/` |
+| `third_party/aurora/` | aurora (GX / VI / PAD / SI / CARD / AR on WebGPU + SDL3), configured for GameCube |
+| `projects/opga/recomp.yml` | translator manifest: DOL hash, memory, SDA bases, entry, function map |
+| `projects/opga/MAP.txt` | generated function map (Ghidra starts + Dolphin SDK signatures + thunk families) |
+| `projects/opga/map_config.json` | SDK spans and fixed boot symbols for the map, with the evidence for each |
+| `projects/mkwii-reference/MAP.txt` | reference SDK symbol map, used only to rebind the runtime's SDK addresses |
+| `tools/` | build, run, map, rebind and status scripts (developer checkout) |
+| `launcher/` | the player setup and launcher (still the Wii flow; see STATUS.md) |
+| `docs/` | design notes ([reference-study.md](docs/reference-study.md)) |
+| `generated/`, `build/` | outputs, never committed: they contain translated game code |
+
+## FAQ
+
+**Is this an emulator?**
+No. Everything is compiled to native code before you press play. At run time nothing emulates a GameCube CPU or GPU.
+
+**Do you provide the game or a prebuilt executable?**
+No. The translated code is derived from the game, so it is never committed or released. You build it from your own dump.
+
+**Which game version works?**
+Only the NTSC-U release `GOQEAF`, once the port is done. Translating another executable against this manifest would
+give a subtly broken game.
+
+**Is it done?**
+No. It does not boot yet. See [STATUS.md](STATUS.md).
+
+## AI usage
+
+AI coding tools were used during development of this project. Game behaviour is checked against the original game
+running in Dolphin.
+
+## Credits
+
+- **[WiiCompiled](https://github.com/patchzyy/wiicompiled)** - the basis of this project: its translator, runtime,
+  aurora fork and setup (`launcher/`) were taken as the starting point, through the One Piece Unlimited Cruise and
+  Unlimited Adventure recompilations. GPL-3.0.
+- **[aurora](https://github.com/encounter/aurora)** - the GX rendering / windowing / GameCube SDK backend. MIT.
+- **[Dawn](https://dawn.googlesource.com/dawn)** - Google's WebGPU implementation behind aurora's Direct3D, Vulkan and
+  OpenGL backends.
+- **[Dolphin Emulator](https://github.com/dolphin-emu/dolphin)** - the reference for GameCube hardware behaviour, the SDK
+  signature database used to name SDK functions, and the source of the free DSP coefficient ROM bundled with the
+  runtime.
+
+Bundled third-party components and their licenses are listed in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+
+## License
+
+One Piece: Recompiled Grand Adventure is free software: you can redistribute it and/or modify it under the terms
+of the [GNU General Public License, version 3](LICENSE) as published by the Free Software Foundation.
+
+It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+Not affiliated with, endorsed by, or associated with Nintendo, Bandai Namco, Ganbarion, Eiichiro Oda, Shueisha, Toei
+Animation or CRI Middleware. One Piece is a trademark of its respective owners. No game code, assets or other
+intellectual property of those companies is contained in, distributed with, or obtainable through this project.
