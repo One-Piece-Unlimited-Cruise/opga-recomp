@@ -53,10 +53,21 @@ sections below.
 | M4 | Boot to `main` (OSInit, `[opga] milestone main`) | done | 2026-12-12 | `[opga] milestone main` | none | `build/logs/run.log` |
 | M5 | First GX frame, VI | done | 2026-12-12 | GX frames at 60 FPS: memory-card prompt, publisher logo | none | `hle/gx/`, `hle/vi.cpp`; `build/logs/pad_*.png` |
 | M6 | GameCube controller through PAD (aurora::pad), keyboard / mouse mapping | partial | 2026-12-12 | PAD on aurora: SDL gamepads, keyboard (Dolphin defaults), `OPGA_PAD_SCRIPT` for tests | mouse mapping | `hle/opga/pad.cpp` |
-| M7 | Audio: AI / DSP / AX or the game's own mixer, ARAM through aurora AR / ARQ, CRI ADX streams | partial | 2026-12-12 | ARAM layer; GameCube AX microcode HLE; menu sounds, the opening movie's audio and the title music reach the host | output is mono (both voices of a pair mix equally to L and R); `itd` not implemented; not checked by ear | `hle/opga/ar.cpp`, `hle/audio/ax_gc.cpp`; `build/logs/opga_audio.wav` |
-| M8 | Memory-card saves through CARD (aurora::card) | partial | 2026-12-12 | every CARD call the game makes is replaced; host test passes; the game mounts slot A and finds no save | no save written or loaded by the game yet | `hle/storage/card_bridge.cpp`, `hle/opga/card.cpp`; `opga_card_bridge_tests` |
-| M9 | Sofdec movies (`movie/*.sfd`), title screen, a battle | partial | 2026-12-12 | `movie/oga2op.sfd` is read and its audio plays; the Sofdec / ADX logo screen and the title screen ("Press START") draw at 60 FPS with the title music | the movie's picture and a battle not checked | `build/logs/title_screen.png`, `build/logs/middleware_logos.png`, `build/logs/run.log` (dvd reads), `build/logs/opga_audio.wav` |
+| M7 | Audio: AI / DSP / AX or the game's own mixer, ARAM through aurora AR / ARQ, CRI ADX streams | partial | 2026-12-12 | ARAM layer; GameCube AX microcode HLE; menu sounds, the opening movie's audio and the title music reach the host | `itd` not implemented; not checked by ear (mono output is the game's default Sound: Mono; Stereo plays in stereo) | `hle/opga/ar.cpp`, `hle/audio/ax_gc.cpp`; `build/logs/opga_audio.wav` |
+| M8 | Memory-card saves through CARD (aurora::card) | done | 2026-12-12 | the game creates, writes and stamps its 3-block save (a valid GCI, `AF-GOQE-ONE PIECE_GRAND ADVENTURE.gci`) and loads it on the next boot; a setting saved in run A (Sound: Stereo) is back in run B | none | `tools/m8-check.mjs`, `tools/m8-gate.mjs`, `build/logs/m8/` |
+| M9 | Sofdec movies (`movie/*.sfd`), title screen, a battle | partial | 2026-12-12 | the opening movie (`movie/oga2op.sfd`) plays with picture and sound; the Sofdec / ADX logos, the title screen, the main menu, Options and Grand Adventure (captain select, intro text, the Sea Map) draw at 60 FPS | a battle not checked | `build/logs/title_screen.png`, `build/logs/middleware_logos.png`, `build/logs/grand_adventure_*.png` |
 | M10 | Launcher: GameCube disc check and extraction (no partitions), memory card instead of NAND / SYSCONF | done | 2026-12-12 | `tools/m10-gate.mjs` FINISHED (no Wii-era text under launcher/); GameCube-only disc check (nodtool info), extraction byte-identical to `data/extract`; memory card instead of NAND / SYSCONF; icon from `opening.bnr`; Windows self-tests pass | none | `tools/m10-gate.mjs`, `tools/m10_allowlist.tsv`, `build/logs/m10_e2e_install.log` |
+
+**Memory-card saves (M8, 2026-12-12).** `node tools/m8-check.mjs` runs the game twice with scripted input on an empty
+card folder (the dev `UserData/USA` is moved aside and restored): run A cancels the "no game data" load, opens
+Options, sets Sound to Stereo (the game's default is Mono, which was the "mono audio" seen earlier) and saves through
+Options > Memory Card > Save > "Save data?" YES > "OK to save game data on Memory Card in Slot A?" YES; the game shows
+"Saved game data." Run B boots on that card. `node tools/m8-gate.mjs` judges the artifacts in `build/logs/m8/`:
+CARDCreate "ONE PIECE:GRAND ADVENTURE" 24,576 bytes, CARDWrite and CARDSetStatus -> 0; the GCI is valid (GOQE / AF, 3
+blocks, 24,640 bytes, banner and icon, comments "ONE PIECE:GRAND ADVENTURE" / the save time); run B opens (0) and reads
+the save and plays in stereo (99.99 % of frames differ L / R), so the setting came back from the card; the artifacts
+must be newer than the exe and the CARD sources. With a save present the game shows "Loaded game data." and goes on to
+the logos and the opening movie (no memory-card prompt).
 
 **Launcher (M10, 2026-12-12).** `node tools/m10-gate.mjs` scans everything under `launcher/` (C#, scripts, project files,
 docs; comments and user-facing text included) for Wii-era assumptions (NAND / SYSCONF, partitions / tickets / TMD / keys /
@@ -369,7 +380,7 @@ Run (scripted LEFT, A, START, A, START, A; `OPGA_AUDIO_DUMP`): 49 s of 32 kHz st
 (`build/logs/opga_audio.wav`): menu sounds at 8 s and 20 s (ADPCM, peak 9093); the opening movie's audio from about 33 s
 (after START at 30 s) (a PCM16 voice pair, ratio 0x17FA0); after A at 34 s skips the movie, the title music streamed from
 `oga_bgm.afs` (another PCM16 pair, ratio 0x18000; RMS 2700-8200 to the end). L and R are identical in every frame
-(the game's voices are mixed equally to both sides). `OPGA_TRACE_AX=1` prints each new command-list shape, the running
+(the game's default Sound setting is Mono; with Stereo set, see M8, the output is stereo). `OPGA_TRACE_AX=1` prints each new command-list shape, the running
 voices and a per-second line (frames, parameter blocks, voice-milliseconds, output peak); there is no "unknown AX
 command" any more.
 
@@ -400,9 +411,8 @@ level and timing, not by ear.
    real disc's FST does not have; the game runs with it, but the guest FST should match the disc.
 2. Play on past the title screen with scripted input (START, the main menu, a battle) and note the next screens and any
    stall.
-3. Audio by ear: listen to `build/logs/opga_audio.wav` (pitch, gaps); find out why the output is mono (both voices of a
-   stream pair mix equally to L and R: a sound-mode setting, or PB updates); the initial time delay (`itd`) is not
-   implemented.
+3. Audio by ear: listen to `build/logs/opga_audio.wav` (pitch, gaps); the initial time delay (`itd`) is not implemented.
+   (Mono is the game's own default Sound setting; Stereo, set in Options, plays in stereo.)
 4. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`.
 5. Reset: `OSResetSystem` (801FB0E0) is now replaced and exits the process; on a GameCube (0,0,0) / (1,0,0) restart the
    game. Restart the guest instead (callers 802599A0, 800053E0, 8000312C).
