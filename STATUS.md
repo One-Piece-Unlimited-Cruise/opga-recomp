@@ -44,12 +44,12 @@ its `/*mkw:…*/` origin. None of them is evidence for OPGA.
 | # | Milestone | State |
 |---|---|---|
 | M0 | Scaffold: identity, manifest, function map, aurora for GameCube | done (2026-12-12) |
-| M1 | `rebind`: runtime SDK bindings re-pointed at GOQEAF, `check-bindings.mjs` clean | first pass done (2026-12-12): 103/103 bindings ok; 107 TODO addresses and 251 unbound registrations open |
+| M1 | `rebind`: runtime SDK bindings re-pointed at GOQEAF, `check-bindings.mjs` clean | first pass done (2026-12-12): 190/190 bindings ok; remaining TODO addresses and unbound registrations in `rebind_report.md` |
 | M2 | Translate + compile + link with the GameCube aurora set | done (2026-12-12): `opga-recomp.exe` links and starts |
 | M3 | Wii-only runtime layers replaced (memory map, boot globals, DVD, IOS / NAND / SC / ES / WPAD / BT / WC24 off) | memory map, boot globals, time base and disc init done (2026-12-12); IOS / NAND / SC / WPAD / BT / WC24 open |
 | M4 | Boot to `main` (OSInit, `[opga] milestone main`) | done (2026-12-12) |
-| M5 | First GX frame, VI | GXInit, OS scheduler and VI globals done (2026-12-12); not yet a presented frame |
-| M6 | GameCube controller through PAD (aurora::pad), keyboard / mouse mapping | open |
+| M5 | First GX frame, VI | done (2026-12-12): GX frames presented at 60 FPS (memory-card prompt, publisher logo) |
+| M6 | GameCube controller through PAD (aurora::pad), keyboard / mouse mapping | partly done: PAD on aurora with SDL gamepads and keyboard (Dolphin defaults, `OPGA_PAD_SCRIPT` for tests); mouse mapping open |
 | M7 | Audio: AI / DSP / AX or the game's own mixer, ARAM through aurora AR / ARQ, CRI ADX streams | open |
 | M8 | Memory-card saves through CARD (aurora::card) | open |
 | M9 | Sofdec movies (`movie/*.sfd`), title screen, a battle | open |
@@ -265,27 +265,66 @@ stopped on "MMIO read blocked (non-GPU)" at `0xCC003024`. Correction (later the 
 - check-bindings 142/142. Run: the per-frame card probe passes. The main loop now runs: 20 s headless with no stop,
   60 `GXCopyDisp` per second. `CARD: initialized for GOQEAF`, no mount yet; the card folder is created and empty.
 
+### First visible frame
+
+- Idle time: the frame present no longer waits for the retrace on the host (`VI_HLE_PresentFrame` in
+  `hle/vi.cpp`; it still stamps Aurora's present schedule for `GXCopyDisp`). GOQEAF waits for the retrace itself (`VIWaitForRetrace` in its frame end
+  80259B88), and the scheduler's idle loop sleeps until the retrace once no thread is ready. The host-side pace had
+  blocked the whole guest for the rest of each frame, so the lowest-priority threads never ran. The boot loaders'
+  "lib file" worker (priority 31, started by 80253FEC) starved, and the memory-card scene waited for its data forever.
+- GX names: 45 more GX functions named in `sdk_names.tsv` (Ghidra evidence per row): the TEV color / alpha inputs and
+  ops, konst colors / selects, `GXSetNumTevStages`, `GXSetNumChans`, `GXSetChanCtrl`, channel colors,
+  `GXSetColorUpdate` / `GXSetAlphaUpdate`, `GXSetZMode`, `GXSetCullMode`, the display / texture copy source and
+  destination, `GXInitTlutObj`, `GXSetArray`, `GXSetNumTexGens`, `GXClearVtxDesc`, `GXSetVtxDescv`, fog, dither,
+  viewport jitter, scissor offset, clip mode and others. Unbound, the game's own versions only wrote `__GXData` and set
+  dirty bits, which the bound `__GXSetDirtyState` replacement discards, so aurora got half the state. The other
+  unbound GX names of the runtime are not in GOQEAF (dead-stripped or inline; evidence: no gap in their object file's function order) and
+  stay unbound. `GXGetCPUFifo` exists (8021209C) but has the GameCube form (no argument, returns the FIFO), unlike the
+  runtime's Wii-form replacement, so it stays unbound. `__GXInitRevisionBits` 80210870 is now bound to the runtime's no-op; its callers are `GXInit`
+  (replaced) and `GXAbortFrame` 80213288, so the VAT bits it would set in `__GXData` are not set after a GX abort.
+- `OPGA_TRACE_NATIVE=1` status lines now also print draws per second (`GXBegin` calls, vertices,
+  `GXCallDisplayList`), fiber switches per guest thread and `SelectThread` outcomes; `OPGA_TRACE_SAMPLE=1` prints a
+  guest backchain every second from a varying native call.
+- check-bindings 187/187, ctest 20/20. Run: the game shows its boot memory-card prompt ("There is no "One Piece
+  Grand Adventure" game data on the Memory Card in Slot A. Cancel load of save data?" YES / NO) at 60 FPS. The card
+  code mounted slot A and found no save (`CARDOpen` -> -4). Per frame: 39 `GXBegin` fans of 4 vertices and 2 display
+  lists.
+
+### Controller input (PAD)
+
+`hle/opga/pad.cpp` replaces GOQEAF's `PADInit` 80205C2C, `PADRead` 80205D7C, `PADControlMotor` 8020607C, `PADReset`
+80205A08 and `PADRecalibrate` 80205B18 with aurora's PAD layer (SDL gamepads plus keyboard on port 0). `PADRead`
+writes each of the four 12-byte GameCube `PADStatus` entries big-endian into guest memory (aurora's PC struct has an
+extra `extButton` word). The keyboard defaults are Dolphin's GameCube keyboard layout (arrows main stick, I/J/K/L
+C-stick, T/F/G/H D-pad, X=A, Z=B, C=X, S=Y, D=Z, Q=L, W=R, Return=Start); the user's saved `keyboard_bindings.dat`
+wins. While the settings overlay has the input the game reads an idle controller. Rumble follows the overlay's
+vibration switch.
+
+Testing: `OPGA_PAD_SCRIPT="8:LEFT:0.2;9:A:0.2"` ORs timed button presses into port 0. The run logs the guest entry read
+back from `0x80392200`: `00 01 00 00 ...` (LEFT) and `01 00 00 00 ...` (A), error byte 0. The memory-card prompt's cursor
+starts on NO; A on NO checks the card again ("Checking Memory Card in Slot A ..."), LEFT then A (YES) shows "Cancelled
+... game data load.", which stays until a later press; after START and A the Bandai Namco Games logo follows
+(`build/logs/pad_prompt.png`, `pad_retry.png`, `pad_cancel.png`, `pad_logo.png`).
+
 ## Current blocker
 
-None that stops the run. The window shows a black frame at 60 FPS: the main loop presents frames, but nothing it
-draws reaches the screen yet. The GX display-list HLEs still use the RVL display-list globals, and the drawing path
-has not been checked against GOQEAF. Audio is silent: the AX mixer stops at the first GameCube AX command
-(0x8176).
+None that stops the run. With no save, LEFT then A at the memory-card prompt cancels the load, and after START and A
+the publisher logo follows; what
+follows the logo is not checked yet. Audio is silent: the AX mixer stops at the first GameCube AX command (0x8176).
 
 ## Next steps
 
-1. First visible frame: the GX display lists (`GXBeginDisplayList` / `GXEndDisplayList` HLEs still use the RVL DL FIFO
-   globals), then the first presented frame.
-2. Audio output: the sound driver's `0xBABE` command-list mails already reach the AX mixer (`ax_mix.cpp` `HandleMail`),
+1. Play on past the logos with scripted input and note the next screens and any stall.
+2. GX display lists: `GXBeginDisplayList` / `GXEndDisplayList` are not in GOQEAF; check that the runtime's display-list
+   HLEs do not depend on them, and check the remaining GX TODO rows against GOQEAF's `__GXData` layout.
+3. Audio output: the sound driver's `0xBABE` command-list mails already reach the AX mixer (`ax_mix.cpp` `HandleMail`),
    which stops on the first GameCube command it does not know (log: "unknown AX command 0x8176"). Teach it the GameCube
    AX microcode 0x4e8a8b21 (command set, PB layout without `lpf`, mixer-control bits); then CRI ADX.
-3. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
+4. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
    resolve the remaining OS / VI / DVD / GX / AX TODO rows (one `opga-recomp` rebind batch per library,
    `rebind_overrides.tsv` rows citing GOQEAF instructions).
-4. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
-5. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
-6. Port the input layer: `hle/input/pad.cpp` routes PADRead to aurora's PAD (aurora::pad), with the keyboard / mouse
-   bindings of `input_bindings` mapped to the GameCube controller.
+5. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
+6. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
 7. The launcher (Windows, Linux, macOS) still validates and extracts a Wii disc into `assets/DATA`; teach it the
    GameCube layout and drop the SYSCONF / NAND steps.
 

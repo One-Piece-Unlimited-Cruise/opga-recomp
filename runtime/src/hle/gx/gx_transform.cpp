@@ -42,7 +42,7 @@ extern "C" void GX__SetViewportJitter_80173378(float l, float t, float w, float 
     g_viewportState[0]=l; g_viewportState[1]=t; g_viewportState[2]=w; g_viewportState[3]=h; g_viewportState[4]=nz; g_viewportState[5]=fz;
     GxWorker::Run([=] { GXSetViewportJitter(l, t, w, h, nz, fz, f); });
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80173378, GX__SetViewportJitter_80173378, (float l, float t, float w, float h, float nz, float fz, uint32_t f), (l, t, w, h, nz, fz, f));
+PPC_NATIVE_OVERRIDE_VOID(80216F94 /*mkw:80173378*/, GX__SetViewportJitter_80173378, (float l, float t, float w, float h, float nz, float fz, uint32_t f), (l, t, w, h, nz, fz, f));
 
 extern "C" void GX__SetViewport_801733b4(float l, float t, float w, float h, float nz, float fz) {
     g_viewportState[0]=l; g_viewportState[1]=t; g_viewportState[2]=w; g_viewportState[3]=h; g_viewportState[4]=nz; g_viewportState[5]=fz;
@@ -76,7 +76,7 @@ extern "C" void GX__SetScissorBoxOffset_801734e0(int32_t xo, int32_t yo) {
         if (gd) Memory::Write16(gd + 2, 0);
     } catch (...) {}
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801734E0, GX__SetScissorBoxOffset_801734e0, (int32_t xo, int32_t yo), (xo, yo));
+PPC_NATIVE_OVERRIDE_VOID(802170AC /*mkw:801734E0*/, GX__SetScissorBoxOffset_801734e0, (int32_t xo, int32_t yo), (xo, yo));
 
 // ============================================================================
 // Scissor
@@ -207,4 +207,4 @@ extern "C" void GX__SetCurrentMtx_80173214(uint32_t id) {
     GX_DEFER_CALL(GX__SetCurrentMtx_80173214, id);
     GXSetCurrentMtx(id);
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80173214, GX__SetCurrentMtx_80173214, (uint32_t id), (id));
+PPC_NATIVE_OVERRIDE_VOID(80216E1C /*mkw:80173214*/, GX__SetCurrentMtx_80173214, (uint32_t id), (id));

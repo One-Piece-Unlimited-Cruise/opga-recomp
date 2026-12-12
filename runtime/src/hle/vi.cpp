@@ -479,36 +479,11 @@ uint32_t s_lastPacedRetraceCount = ~0u;
 // comment at the stamping site). Producer-thread only, like the memo above.
 uint64_t s_lastPresentAnchorNanos = 0;
 
-// Sleeps to the same VI retrace boundary VIWaitForRetrace targets, servicing alarms every 1 ms so audio
-// DMA and timers keep running, then delivers that retrace so guest logic starts exactly on the grid.
-void PaceToRetraceBoundary(Clock::time_point deadline) {
-    constexpr auto kServiceSlice = 1ms;
-    for (;;) {
-        const auto now = Clock::now();
-        if (now >= deadline) {
-            break;
-        }
-        if (deadline - now > kServiceSlice + kFinalSpinWindow) {
-            SleepPreciselyUntil(now + kServiceSlice);
-            OS_HLE_ProcessAlarmsDeferred(8);
-            // Audio DMA is a 3 ms cadence and this wait is up to a full display
-            // period long. Without a pump here the blocks that came due during
-            // the wait are all delivered at once when the guest next reaches
-            // idle, which the guest observes as AI slack jitter.
-            Audio_HLE_PollDeferred();
-            continue;
-        }
-        SleepPreciselyUntil(deadline, true, kFinalSpinWindow);
-        break;
-    }
-    VI_HLE_ProcessRetracesDeferred(1);
-}
-
 } // namespace
 
-// Single owner of the Aurora frame presentation sequence: seals the active frame, optionally paces the
-// producer to the VI retrace boundary, and pre-warms the next frame. Paced from GXCopyDisp; unpaced for
-// the retrace-context black/boot present path in AdvanceRetrace.
+// Single owner of the Aurora frame presentation sequence: seals the active frame, stamps Aurora's present
+// schedule on the VI grid (GXCopyDisp, paceToRetrace) or clears it (the retrace-context black/boot present path
+// in AdvanceRetrace), and pre-warms the next frame. It never waits for the retrace on the host.
 void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
     if (s_presentSequenceActive.exchange(true, std::memory_order_acq_rel)) {
         return;
@@ -516,8 +491,6 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
     struct SequenceGuard {
         ~SequenceGuard() { s_presentSequenceActive.store(false, std::memory_order_release); }
     } sequenceGuard;
-    Clock::time_point paceDeadline{};
-    bool paceThisFrame = false;
     if (paceToRetrace) {
         uint64_t baseNanos = 0;
         uint64_t intervalNanos = 0;
@@ -525,7 +498,6 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
         {
             std::lock_guard<std::mutex> lock(g_viMutex);
             EnsureInitializedLocked();
-            paceDeadline = g_vi.lastRetrace + g_vi.retraceInterval;
             retraceCount = g_vi.retraceCount;
             baseNanos = static_cast<uint64_t>(
                 std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -535,15 +507,9 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
                 std::chrono::duration_cast<std::chrono::nanoseconds>(g_vi.retraceInterval)
                     .count());
         }
-        // Hold the frame to its boundary only when no retrace elapsed during
-        // its production. A frame that missed its boundary presents
-        // immediately: hardware would quantize down to the next vblank here,
-        // but free-running late frames matches the previous pacer and keeps a
-        // heavy scene at e.g. 50 fps instead of hard 30.
         const uint32_t retracesElapsed = retraceCount - s_lastPacedRetraceCount;
-        paceThisFrame = retracesElapsed == 0;
         s_lastPacedRetraceCount = retraceCount;
-        // aurora_report_producer_paced needs a different signal than the pace-wait above: the guest
+        // aurora_report_producer_paced counts retraces elapsed since the previous produced frame: the guest
         // self-paces via VIWaitForRetrace, so one retrace per produced frame is the healthy locked-60
         // cadence, and zero only happens when production outruns VI. "Kept up" means <=1 retrace
         // elapsed; 2+ means a boundary was missed, so Aurora seals that frame without its interpolated
@@ -572,11 +538,11 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
     }
 
     EndAuroraFrame();
-    if (paceThisFrame) {
-        PaceToRetraceBoundary(paceDeadline);
-        std::lock_guard<std::mutex> lock(g_viMutex);
-        s_lastPacedRetraceCount = g_vi.retraceCount;
-    }
+    // No host-side wait to the retrace boundary here (OPGA): GOQEAF waits for the retrace itself
+    // (VIWaitForRetrace in its frame end 80259B88), and the guest scheduler's idle loop sleeps until the
+    // retrace once no thread is ready. A wait inside the present (that is, inside the game's GXCopyDisp)
+    // blocked the whole guest for the rest of the frame, so its lowest-priority threads never ran (the boot
+    // loaders' priority-31 "lib file" worker starved). The schedule above still feeds Aurora's pacing.
     settings_overlay::AdvancePresentedFrame();
     PerfStats::OnFramePresented();
     g_auroraFrameActive.store(false, std::memory_order_release);

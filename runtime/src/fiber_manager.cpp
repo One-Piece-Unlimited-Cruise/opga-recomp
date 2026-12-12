@@ -1,3 +1,7 @@
+#include <mutex>
+#include <string>
+#include <cstdio>
+#include <unordered_map>
 #include "fiber_manager.h"
 #include "memory.h"
 #include "abi_bridge.h"
@@ -368,8 +372,34 @@ void GuestFiberManager::ExitGuestThread(uint32_t guestThreadAddr, ThreadState fi
     }
 }
 
+extern "C" bool g_opgaTraceNative;
+namespace {
+// Diagnostics under OPGA_TRACE_NATIVE=1: how often each guest thread is switched to (printed by the status line).
+std::mutex s_switchCountMutex;
+std::unordered_map<uint32_t, uint64_t> s_switchCounts;
+} // namespace
+
+extern "C" void OpgaPrintThreadSwitches() {
+    std::unordered_map<uint32_t, uint64_t> counts;
+    {
+        std::lock_guard<std::mutex> lock(s_switchCountMutex);
+        counts.swap(s_switchCounts);
+    }
+    std::string line = "[opga]   switches:";
+    for (const auto& [thread, count] : counts) {
+        char buf[48];
+        std::snprintf(buf, sizeof(buf), " %08X=%llu", thread, static_cast<unsigned long long>(count));
+        line += buf;
+    }
+    std::fprintf(stderr, "%s\n", line.c_str());
+}
+
 void GuestFiberManager::SwitchToThread(uint32_t guestThreadAddr, CpuContext* cpu) {
     PurgePendingFibers();
+    if (g_opgaTraceNative) {
+        std::lock_guard<std::mutex> lock(s_switchCountMutex);
+        ++s_switchCounts[guestThreadAddr];
+    }
     if (!s_initialized) {
         RT_LOG(RT_TAG_OS) << "SwitchToThread called before initialization!" << std::endl;
         return;

@@ -97,7 +97,7 @@ extern "C" void GX__SetCPUFifo_8016c94c(uint32_t fa) { GX_SYNC_INLINE(); GXSetCP
 PPC_NATIVE_OVERRIDE_VOID(80211B68 /*mkw:8016C94C*/, GX__SetCPUFifo_8016c94c, (uint32_t fa), (fa));
 
 extern "C" void GX__SetGPFifo_8016cb2c(uint32_t fa) { GX_SYNC_INLINE(); GXSetGPFifo((GXFifoObj*)GuestToHostPtr(fa, sizeof(GXFifoObj))); }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016CB2C, GX__SetGPFifo_8016cb2c, (uint32_t fa), (fa));
+PPC_NATIVE_OVERRIDE_VOID(80211C90 /*mkw:8016CB2C*/, GX__SetGPFifo_8016cb2c, (uint32_t fa), (fa));
 
 extern "C" void __GX__SaveFifo_8016cdbc(uint32_t fa) { GX_SYNC_INLINE(); GXSaveCPUFifo((GXFifoObj*)GuestToHostPtr(fa, sizeof(GXFifoObj))); }
 OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016CDBC, __GX__SaveFifo_8016cdbc, (uint32_t fa), (fa));

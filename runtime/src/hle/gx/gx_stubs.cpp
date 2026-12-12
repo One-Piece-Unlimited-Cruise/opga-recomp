@@ -34,7 +34,7 @@ extern "C" void GX__SetDrawSync_8016ed08(uint32_t token) {
 }
 
 extern "C" void GX__SetDrawSync_8016e9fc(uint32_t token) { GX__SetDrawSync_8016ed08(token); }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016E9FC, GX__SetDrawSync_8016e9fc, (uint32_t token), (token));
+PPC_NATIVE_OVERRIDE_VOID(80213450 /*mkw:8016E9FC*/, GX__SetDrawSync_8016e9fc, (uint32_t token), (token));
 
 extern "C" void GX__FinishInterruptHandler_8016ed94() {
     try {
@@ -56,14 +56,14 @@ extern "C" void GX__PixModeSync_8016eb70() {
     try { uint32_t gd = Memory::Read32(kGXDataPtrAddr); if (gd) Memory::Write16(gd + 2, 0); } catch (...) {}
     GxWorker::Run([] { GXPixModeSync(); });
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016EB70, GX__PixModeSync_8016eb70, (), ());
+PPC_NATIVE_OVERRIDE_VOID(80213584 /*mkw:8016EB70*/, GX__PixModeSync_8016eb70, (), ());
 
 // ============================================================================
 // Hardware Revision / Thread Query - No-ops
 // ============================================================================
 
 extern "C" void __GX__InitRevisionBits_8016b720() {}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016B720, __GX__InitRevisionBits_8016b720, (), ());
+PPC_NATIVE_OVERRIDE_VOID(80210870 /*mkw:8016B720*/, __GX__InitRevisionBits_8016b720, (), ());
 
 // ============================================================================
 // Texture State Management - Aurora handles internally
@@ -85,7 +85,7 @@ extern "C" void __GX__FlushTextureState_80171c28() {
     // BP texture state flush - Aurora handles via API
     try { uint32_t gd = Memory::Read32(kGXDataPtrAddr); if (gd) Memory::Write16(gd + 2, 0); } catch (...) {}
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80171C28, __GX__FlushTextureState_80171c28, (), ());
+PPC_NATIVE_OVERRIDE_VOID(80215EC4 /*mkw:80171C28*/, __GX__FlushTextureState_80171c28, (), ());
 
 // ============================================================================
 // Copy Configuration - No-ops for features Aurora doesn't use
@@ -101,7 +101,7 @@ extern "C" void GX__SetDispCopyFrame2Field_8016f5f8(uint32_t f) {
         }
     } catch (...) {}
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016F5F8, GX__SetDispCopyFrame2Field_8016f5f8, (uint32_t f), (f));
+PPC_NATIVE_OVERRIDE_VOID(80213FB4 /*mkw:8016F5F8*/, GX__SetDispCopyFrame2Field_8016f5f8, (uint32_t f), (f));
 
 extern "C" void GX__SetCopyClamp_8016f618(uint32_t c) {
     GxWorker::Run([c] { GXSetCopyClamp(static_cast<GXFBClamp>(c)); });
@@ -123,7 +123,7 @@ extern "C" void GX__ClearBoundingBox_8016fecc() {
         if (gd) Memory::Write16(gd + 2, 0);
     } catch (...) {}
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016FECC, GX__ClearBoundingBox_8016fecc, (), ());
+PPC_NATIVE_OVERRIDE_VOID(80214684 /*mkw:8016FECC*/, GX__ClearBoundingBox_8016fecc, (), ());
 
 // ============================================================================
 // FIFO/State Management - No-ops

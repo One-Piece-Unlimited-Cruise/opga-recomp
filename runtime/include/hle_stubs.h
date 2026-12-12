@@ -12,9 +12,10 @@ void VI_HLE_ForceRetrace(CpuContext* ctx);
 void VI_HLE_PollRetrace(CpuContext* ctx);
 void VI_HLE_ProcessRetracesDeferred(int maxToProcess);
 void VI_HLE_WaitForNextRetracePoll();
-// Single owner of the Aurora frame presentation sequence (seal, optional pace
-// to the VI retrace boundary, pre-warm the next frame). paceToRetrace is true
-// for the GXCopyDisp producer path and false for retrace-context presents.
+// Single owner of the Aurora frame presentation sequence (seal, stamp Aurora's
+// present schedule on the VI grid, pre-warm the next frame; no host-side wait).
+// paceToRetrace is true for the GXCopyDisp producer path and false for
+// retrace-context presents, which clear the schedule.
 void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace);
 bool VI_HLE_IsAdvancingRetrace();
 void VI_HLE_SetXfbReady(uint32_t xfbAddr); // Called by GXCopyDisp to signal EFB→XFB copy

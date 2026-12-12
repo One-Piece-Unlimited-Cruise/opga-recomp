@@ -29,6 +29,9 @@ extern "C" uint64_t OpgaInterruptDeliveries();
 bool OS_HLE_InterruptsEnabled() noexcept;
 extern "C" void OpgaInterruptTransitions(uint32_t out[5]);
 extern "C" void OpgaDumpInterruptRing();
+extern "C" void OpgaPrintThreadSwitches();
+extern "C" void OpgaPrintSelectDiag();
+static void PrintDrawStats();
 
 namespace {
 std::atomic<uint64_t> g_copyDisp{0};
@@ -76,7 +79,12 @@ void StatusThread() {
                          static_cast<unsigned long long>(OpgaInterruptDeliveries()), retraces,
                          OS_HLE_InterruptsEnabled() ? "on" : "off", t[0], t[1], t[2], t[3], t[4]);
             PrintHotSites();
-            if (stalledSeconds == 3) g_backchainRequested.store(true, std::memory_order_relaxed);
+            OpgaPrintThreadSwitches();
+            OpgaPrintSelectDiag();
+            PrintDrawStats();
+            // OPGA_TRACE_SAMPLE=1: a backchain every second, from whichever thread makes the next native call.
+            static const bool sample = [] { const char* v = std::getenv("OPGA_TRACE_SAMPLE"); return v && v[0] == '1'; }();
+            if (stalledSeconds == 3 || sample) g_backchainRequested.store(true, std::memory_order_relaxed);
         }
     }
 }
@@ -113,9 +121,16 @@ const bool g_traceFromBoot = [] {
 extern "C" thread_local uint32_t g_opgaLastNativeLr = 0;
 extern "C" void OpgaNativeHit(uint32_t lr, uint32_t sp) {
     g_opgaLastNativeLr = lr;
-    if (g_backchainRequested.load(std::memory_order_relaxed) && g_backchainRequested.exchange(false)) {
+    // OPGA_TRACE_SAMPLE: skip a varying number of native calls first so the samples spread over the frame.
+    static thread_local uint32_t sampleSkip = 0;
+    static uint32_t sampleSeed = 12345u;
+    if (g_backchainRequested.load(std::memory_order_relaxed) && sampleSkip == 0) {
+        sampleSeed = sampleSeed * 1103515245u + 12345u;
+        sampleSkip = 1u + ((sampleSeed >> 16) % 400u);
+    }
+    if (sampleSkip > 0 && --sampleSkip == 0 && g_backchainRequested.exchange(false)) {
         // Stall diagnostics: the guest stack backchain of whichever thread makes the next native call.
-        std::fprintf(stderr, "[opga] stall backchain: lr=0x%08X sp=0x%08X\n", lr, sp);
+        std::fprintf(stderr, "[opga] stall backchain: lr=0x%08X sp=0x%08X\n", lr, sp);  // also OPGA_TRACE_SAMPLE
         uint32_t frame = sp;
         for (int depth = 0; depth < 24; ++depth) {
             uint32_t prev = 0, savedLr = 0;
@@ -136,6 +151,33 @@ extern "C" void OpgaNativeHit(uint32_t lr, uint32_t sp) {
     const uint32_t i = (lr >> 2) & (kSites - 1);
     g_siteLr[i] = lr;
     ++g_siteHits[i];
+}
+
+namespace {
+std::atomic<uint64_t> g_draws{0}, g_drawVertices{0}, g_displayLists{0}, g_displayListBytes{0};
+std::atomic<uint32_t> g_lastDraw{0};
+} // namespace
+
+extern "C" void OpgaCountDraw(uint32_t primitive, uint32_t vertexFormat, uint32_t vertices) {
+    g_draws.fetch_add(1, std::memory_order_relaxed);
+    g_drawVertices.fetch_add(vertices, std::memory_order_relaxed);
+    g_lastDraw.store((primitive & 0xFFu) << 24 | (vertexFormat & 0xFFu) << 16 | (vertices & 0xFFFFu),
+                     std::memory_order_relaxed);
+}
+
+extern "C" void OpgaCountDisplayList(uint32_t bytes) {
+    g_displayLists.fetch_add(1, std::memory_order_relaxed);
+    g_displayListBytes.fetch_add(bytes, std::memory_order_relaxed);
+}
+
+static void PrintDrawStats() {
+    const uint32_t last = g_lastDraw.load(std::memory_order_relaxed);
+    std::fprintf(stderr, "[opga]   draws=%llu vertices=%llu display lists=%llu (%llu bytes) last GXBegin prim 0x%02X fmt %u n %u\n",
+                 static_cast<unsigned long long>(g_draws.exchange(0)),
+                 static_cast<unsigned long long>(g_drawVertices.exchange(0)),
+                 static_cast<unsigned long long>(g_displayLists.exchange(0)),
+                 static_cast<unsigned long long>(g_displayListBytes.exchange(0)), last >> 24, (last >> 16) & 0xFFu,
+                 last & 0xFFFFu);
 }
 
 extern "C" void OpgaCountCopyDisp() { g_copyDisp.fetch_add(1, std::memory_order_relaxed); }

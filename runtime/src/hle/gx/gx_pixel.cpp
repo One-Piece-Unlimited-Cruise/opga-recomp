@@ -16,13 +16,13 @@ extern "C" void GX__SetColorUpdate_801727cc(uint32_t en) {
     GX_DEFER_CALL(GX__SetColorUpdate_801727cc, en);
     GXSetColorUpdate(static_cast<GXBool>(en));
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801727CC, GX__SetColorUpdate_801727cc, (uint32_t en), (en));
+PPC_NATIVE_OVERRIDE_VOID(80216930 /*mkw:801727CC*/, GX__SetColorUpdate_801727cc, (uint32_t en), (en));
 
 extern "C" void GX__SetAlphaUpdate_801727f8(uint32_t en) {
     GX_DEFER_CALL(GX__SetAlphaUpdate_801727f8, en);
     GXSetAlphaUpdate(static_cast<GXBool>(en));
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801727F8, GX__SetAlphaUpdate_801727f8, (uint32_t en), (en));
+PPC_NATIVE_OVERRIDE_VOID(8021695C /*mkw:801727F8*/, GX__SetAlphaUpdate_801727f8, (uint32_t en), (en));
 
 // ============================================================================
 // Z Buffer
@@ -32,13 +32,13 @@ extern "C" void GX__SetZMode_80172824(uint32_t ce, uint32_t f, uint32_t ue) {
     GX_DEFER_CALL(GX__SetZMode_80172824, ce, f, ue);
     GXSetZMode(static_cast<GXBool>(ce), static_cast<GXCompare>(f), static_cast<GXBool>(ue));
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80172824, GX__SetZMode_80172824, (uint32_t ce, uint32_t f, uint32_t ue), (ce, f, ue));
+PPC_NATIVE_OVERRIDE_VOID(80216988 /*mkw:80172824*/, GX__SetZMode_80172824, (uint32_t ce, uint32_t f, uint32_t ue), (ce, f, ue));
 
 extern "C" void GX__SetZCompLoc_80172858(uint32_t bt) {
     GX_DEFER_CALL(GX__SetZCompLoc_80172858, bt);
     GXSetZCompLoc(static_cast<GXBool>(bt));
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80172858, GX__SetZCompLoc_80172858, (uint32_t bt), (bt));
+PPC_NATIVE_OVERRIDE_VOID(802169BC /*mkw:80172858*/, GX__SetZCompLoc_80172858, (uint32_t bt), (bt));
 
 // ============================================================================
 // Pixel Format and Dither
@@ -54,13 +54,13 @@ extern "C" void GX__SetDither_80172930(uint32_t d) {
     GX_DEFER_CALL(GX__SetDither_80172930, d);
     GXSetDither(static_cast<GXBool>(d));
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80172930, GX__SetDither_80172930, (uint32_t d), (d));
+PPC_NATIVE_OVERRIDE_VOID(80216AC4 /*mkw:80172930*/, GX__SetDither_80172930, (uint32_t d), (d));
 
 extern "C" void GX__SetDstAlpha_8017295c(uint32_t en, uint32_t a) {
     GX_DEFER_CALL(GX__SetDstAlpha_8017295c, en, a);
     GXSetDstAlpha(static_cast<GXBool>(en), static_cast<u8>(a));
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8017295C, GX__SetDstAlpha_8017295c, (uint32_t en, uint32_t a), (en, a));
+PPC_NATIVE_OVERRIDE_VOID(80216AF0 /*mkw:8017295C*/, GX__SetDstAlpha_8017295c, (uint32_t en, uint32_t a), (en, a));
 
 // ============================================================================
 // Fog and Alpha Compare
@@ -70,7 +70,7 @@ extern "C" void GX__SetFog_801722cc(uint32_t t, float sz, float ez, float nz, fl
     const GXColor color = DecodeGxColor(Memory::Read32(cp));
     GxWorker::Run([=] { GXSetFog((GXFogType)t, sz, ez, nz, fz, color); });
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801722CC, GX__SetFog_801722cc, (uint32_t t, float sz, float ez, float nz, float fz, uint32_t cp), (t, sz, ez, nz, fz, cp));
+PPC_NATIVE_OVERRIDE_VOID(802165A4 /*mkw:801722CC*/, GX__SetFog_801722cc, (uint32_t t, float sz, float ez, float nz, float fz, uint32_t cp), (t, sz, ez, nz, fz, cp));
 
 extern "C" void GX__SetAlphaCompare_80172088(uint32_t c0, uint32_t r0, uint32_t op, uint32_t c1, uint32_t r1) {
     GX_DEFER_CALL(GX__SetAlphaCompare_80172088, c0, r0, op, c1, r1);
@@ -91,12 +91,12 @@ extern "C" void GX__SetCullMode_8016f3b8(uint32_t m) {
     GX_DEFER_CALL(GX__SetCullMode_8016f3b8, m);
     GXSetCullMode(static_cast<GXCullMode>(m));
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016F3B8, GX__SetCullMode_8016f3b8, (uint32_t m), (m));
+PPC_NATIVE_OVERRIDE_VOID(80213B94 /*mkw:8016F3B8*/, GX__SetCullMode_8016f3b8, (uint32_t m), (m));
 
 extern "C" void GX__SetCoPlanar_8016f3e0(uint32_t en) {
     GX_DEFER_CALL(GX__SetCoPlanar_8016f3e0, en); GXSetCoPlanar((GXBool)en); }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016F3E0, GX__SetCoPlanar_8016f3e0, (uint32_t en), (en));
+PPC_NATIVE_OVERRIDE_VOID(80213BBC /*mkw:8016F3E0*/, GX__SetCoPlanar_8016f3e0, (uint32_t en), (en));
 
 extern "C" void GX__SetClipMode_8017351c(uint32_t m) {
     GX_DEFER_CALL(GX__SetClipMode_8017351c, m); GXSetClipMode((GXClipMode)m); }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8017351C, GX__SetClipMode_8017351c, (uint32_t m), (m));
+PPC_NATIVE_OVERRIDE_VOID(802170EC /*mkw:8017351C*/, GX__SetClipMode_8017351c, (uint32_t m), (m));

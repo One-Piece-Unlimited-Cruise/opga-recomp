@@ -144,12 +144,12 @@ extern "C" void GX__SetDispCopySrc_8016f438(uint32_t l, uint32_t t, uint32_t w, 
     GX_DEFER_CALL(GX__SetDispCopySrc_8016f438, l, t, w, h);
     GXSetDispCopySrc((u16)l, (u16)t, (u16)w, (u16)h);
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016F438, GX__SetDispCopySrc_8016f438, (uint32_t l, uint32_t t, uint32_t w, uint32_t h), (l, t, w, h));
+PPC_NATIVE_OVERRIDE_VOID(80213D58 /*mkw:8016F438*/, GX__SetDispCopySrc_8016f438, (uint32_t l, uint32_t t, uint32_t w, uint32_t h), (l, t, w, h));
 
 extern "C" void GX__SetDispCopyDst_8016f4b8(uint32_t w, uint32_t h) {
     GxWorker::Run([w, h] { GXSetDispCopyDst((u16)w, (u16)h); });
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016F4B8, GX__SetDispCopyDst_8016f4b8, (uint32_t w, uint32_t h), (w, h));
+PPC_NATIVE_OVERRIDE_VOID(80213E50 /*mkw:8016F4B8*/, GX__SetDispCopyDst_8016f4b8, (uint32_t w, uint32_t h), (w, h));
 
 // ============================================================================
 // Texture Copy Source/Destination
@@ -160,7 +160,7 @@ extern "C" void GX__SetTexCopySrc_8016f478(uint32_t l, uint32_t t, uint32_t w, u
     g_texCopyState.srcLeft=(u16)l; g_texCopyState.srcTop=(u16)t;
     g_texCopyState.srcWidth=(u16)w; g_texCopyState.srcHeight=(u16)h;
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016F478, GX__SetTexCopySrc_8016f478, (uint32_t l, uint32_t t, uint32_t w, uint32_t h), (l, t, w, h));
+PPC_NATIVE_OVERRIDE_VOID(80213DD4 /*mkw:8016F478*/, GX__SetTexCopySrc_8016f478, (uint32_t l, uint32_t t, uint32_t w, uint32_t h), (l, t, w, h));
 
 extern "C" void GX__SetTexCopyDst_8016f4dc(uint32_t w, uint32_t h, uint32_t f, uint32_t m) {
     GxWorker::Run([w, h, f, m] { GXSetTexCopyDst((u16)w, (u16)h, (GXTexFmt)f, (GXBool)m); });
@@ -186,7 +186,7 @@ PPC_NATIVE_OVERRIDE_VOID(80214174 /*mkw:8016FA40*/, GX__SetCopyFilter_8016fa40, 
 extern "C" void GX__SetDispCopyGamma_8016fc24(uint32_t g) {
     GxWorker::Run([g] { GXSetDispCopyGamma((GXGamma)g); });
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016FC24, GX__SetDispCopyGamma_8016fc24, (uint32_t g), (g));
+PPC_NATIVE_OVERRIDE_VOID(8021437C /*mkw:8016FC24*/, GX__SetDispCopyGamma_8016fc24, (uint32_t g), (g));
 
 // ============================================================================
 // Copy Execution
@@ -211,8 +211,8 @@ extern "C" void GX__CopyDisp_8016fc38(uint32_t da, uint32_t c) {
     ++g_gxFrameCount;
     VI_HLE_SetXfbReady(da);
     settings_overlay::Draw();
-    // Seal, pace to the VI retrace boundary (Aurora renders the sealed frame
-    // during the wait), and pre-warm the next frame.
+    // Seal, stamp Aurora's present schedule on the VI grid, and pre-warm the next frame. The present does not
+    // wait for the retrace on the host (see VI_HLE_PresentFrame): GOQEAF waits for it itself.
     VI_HLE_PresentFrame(/*presentedXfb=*/true, /*paceToRetrace=*/true);
 }
 

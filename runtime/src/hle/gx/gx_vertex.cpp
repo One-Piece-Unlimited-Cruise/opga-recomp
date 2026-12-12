@@ -53,7 +53,7 @@ extern "C" void GX__ClearVtxDesc_8016dc34() {
     // GXClearVtxDesc resets descriptors only; array base/stride state persists.
     GXClearVtxDesc();
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016DC34, GX__ClearVtxDesc_8016dc34, (), ());
+PPC_NATIVE_OVERRIDE_VOID(80212780 /*mkw:8016DC34*/, GX__ClearVtxDesc_8016dc34, (), ());
 
 extern "C" void GX__SetVtxDesc_8016d3a4(uint32_t a, uint32_t t) {
     GX_DEFER_CALL(GX__SetVtxDesc_8016d3a4, a, t);
@@ -83,7 +83,7 @@ extern "C" void GX__SetVtxDescv_8016d608(uint32_t la) {
         for (const auto& [a, t] : list) GX__SetVtxDesc_8016d3a4(a, t);
     });
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016D608, GX__SetVtxDescv_8016d608, (uint32_t la), (la));
+PPC_NATIVE_OVERRIDE_VOID(80212318 /*mkw:8016D608*/, GX__SetVtxDescv_8016d608, (uint32_t la), (la));
 
 // Display lists can change the vertex layout, so answer from the state the worker has applied.
 extern "C" void GX__GetVtxDesc_8016d9f0(uint32_t a, uint32_t tp) {
@@ -214,7 +214,7 @@ extern "C" void GX__SetArray_8016e32c(uint32_t a, uint32_t ba, uint32_t str) {
     const uint32_t attr = CanonicalVtxAttr(a);
     if(attr<26){ g_hleGxState.vtxArray[attr].base=ba; g_hleGxState.vtxArray[attr].stride=str; }
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016E32C, GX__SetArray_8016e32c, (uint32_t a, uint32_t ba, uint32_t str), (a, ba, str));
+PPC_NATIVE_OVERRIDE_VOID(80212D1C /*mkw:8016E32C*/, GX__SetArray_8016e32c, (uint32_t a, uint32_t ba, uint32_t str), (a, ba, str));
 
 // Switch-artifact entry point for the same SDK function; forwards rather than
 // repeating the body.
@@ -229,7 +229,7 @@ extern "C" void GX__SetNumTexGens_8016e5a4(uint32_t n) {
     GX_DEFER_CALL(GX__SetNumTexGens_8016e5a4, n);
     GXSetNumTexGens((u8)n);
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016E5A4, GX__SetNumTexGens_8016e5a4, (uint32_t n), (n));
+PPC_NATIVE_OVERRIDE_VOID(80212FF0 /*mkw:8016E5A4*/, GX__SetNumTexGens_8016e5a4, (uint32_t n), (n));
 
 extern "C" void GX__SetTexCoordGen2_8016e37c(uint32_t dc, uint32_t f, uint32_t sp, uint32_t m, uint32_t n, uint32_t pm) {
     GX_DEFER_CALL(GX__SetTexCoordGen2_8016e37c, dc, f, sp, m, n, pm);
@@ -260,13 +260,13 @@ extern "C" void GX__SetLineWidth_8016f314(uint32_t width, uint32_t texOffsets) {
     GX_DEFER_CALL(GX__SetLineWidth_8016f314, width, texOffsets);
     GXSetLineWidth(static_cast<u8>(width), static_cast<GXTexOffset>(texOffsets));
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016F314, GX__SetLineWidth_8016f314, (uint32_t width, uint32_t texOffsets), (width, texOffsets));
+PPC_NATIVE_OVERRIDE_VOID(80213ACC /*mkw:8016F314*/, GX__SetLineWidth_8016f314, (uint32_t width, uint32_t texOffsets), (width, texOffsets));
 
 extern "C" void GX__SetPointSize_8016f348(uint32_t pointSize, uint32_t texOffsets) {
     GX_DEFER_CALL(GX__SetPointSize_8016f348, pointSize, texOffsets);
     GXSetPointSize(static_cast<u8>(pointSize), static_cast<GXTexOffset>(texOffsets));
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016F348, GX__SetPointSize_8016f348, (uint32_t pointSize, uint32_t texOffsets), (pointSize, texOffsets));
+PPC_NATIVE_OVERRIDE_VOID(80213B0C /*mkw:8016F348*/, GX__SetPointSize_8016f348, (uint32_t pointSize, uint32_t texOffsets), (pointSize, texOffsets));
 
 // ============================================================================
 // Begin/End Drawing
@@ -313,8 +313,10 @@ void ServiceDeferredTimingDuringGxWork() {
 
 static void GxBeginImpl(uint32_t t, uint32_t vf, uint32_t nv);
 
+extern "C" bool g_opgaTraceNative;
 extern "C" void GX__Begin_8016f0f0(uint32_t t, uint32_t vf, uint32_t nv) {
     OPGA_MILESTONE("first-draw");
+    if (g_opgaTraceNative) OpgaCountDraw(t, vf, nv);
     if(IsDisplayListActive()){
         WriteDisplayListData((u8)(t|vf), 1);
         WriteDisplayListData((u16)nv, 2);

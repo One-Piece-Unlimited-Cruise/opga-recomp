@@ -7,7 +7,7 @@
 
 extern "C" void GX__SetNumIndStages_80171b38(uint32_t n) {
     GX_DEFER_CALL(GX__SetNumIndStages_80171b38, n); GXSetNumIndStages((u8)n); }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80171B38, GX__SetNumIndStages_80171b38, (uint32_t n), (n));
+PPC_NATIVE_OVERRIDE_VOID(80215E24 /*mkw:80171B38*/, GX__SetNumIndStages_80171b38, (uint32_t n), (n));
 
 extern "C" void GX__SetIndTexOrder_80171a6c(uint32_t s, uint32_t c, uint32_t m) {
     GX_DEFER_CALL(GX__SetIndTexOrder_80171a6c, s, c, m);

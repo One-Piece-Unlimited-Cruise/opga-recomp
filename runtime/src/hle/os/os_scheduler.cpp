@@ -1,5 +1,9 @@
 // SelectThread scheduler, OSWakeupThread and the OSMutex primitives.
 
+#include <cstdio>
+#include <mutex>
+#include <string>
+#include <map>
 #include <cstdint>
 #include <iostream>
 
@@ -129,6 +133,31 @@ extern "C" void OS__SetCurrentContext_801a1e70(uint32_t contextAddr);
 // Fibers instead of blocking InvokeIndirectJump.
 // ============================================================================
 
+extern "C" bool g_opgaTraceNative;
+namespace {
+// Diagnostics under OPGA_TRACE_NATIVE=1: SelectThread outcomes per second (milestones.cpp prints them).
+std::mutex s_selectDiagMutex;
+std::map<std::string, uint64_t> s_selectDiag;
+void NoteSelect(const char* what, uint32_t a = 0, uint32_t b = 0)
+{
+    if (!g_opgaTraceNative) return;
+    char key[64];
+    std::snprintf(key, sizeof(key), "%s %08X>%08X", what, a, b);
+    std::lock_guard<std::mutex> lock(s_selectDiagMutex);
+    ++s_selectDiag[key];
+}
+} // namespace
+
+extern "C" void OpgaPrintSelectDiag()
+{
+    std::map<std::string, uint64_t> diag;
+    {
+        std::lock_guard<std::mutex> lock(s_selectDiagMutex);
+        diag.swap(s_selectDiag);
+    }
+    for (const auto& [key, count] : diag) std::fprintf(stderr, "[opga]   select %s x%llu\n", key.c_str(), (unsigned long long)count);
+}
+
 extern "C" void SelectThread_801a9c08(CpuContext* ctx)
 {
     CpuContext* cpu = ctx ? ctx : &GetPersistentCpuContext();
@@ -140,6 +169,7 @@ extern "C" void SelectThread_801a9c08(CpuContext* ctx)
     const uint32_t idleFlag = ::Memory::Read32(kSchedulerIdleFlagAddr);
     if (idleFlag >= 1) {
         // Scheduler is idle/disabled, return 0
+        NoteSelect("disabled");
         cpu->gpr[3] = 0;
         return;
     }
@@ -157,6 +187,7 @@ extern "C" void SelectThread_801a9c08(CpuContext* ctx)
 
     if (currentContext != runningContext) {
         // Not in the running thread's context, return 0
+        NoteSelect("ctx-mismatch", currentContext, runningContext);
         cpu->gpr[3] = 0;
         return;
     }
@@ -182,6 +213,7 @@ extern "C" void SelectThread_801a9c08(CpuContext* ctx)
                 
                 if (threadPriority <= static_cast<int32_t>(pendingClz)) {
                     // Current thread has higher or equal priority, don't switch
+                    NoteSelect("keep", runningContext, reschedPending);
                     cpu->gpr[3] = 0;
                     return;
                 }
@@ -273,6 +305,7 @@ extern "C" void SelectThread_801a9c08(CpuContext* ctx)
     
     if (pendingMask == 0) {
         // No runnable threads in the run queue at this point
+        NoteSelect("none", runningContext);
         cpu->gpr[3] = 0;
         return;
     }
@@ -326,6 +359,7 @@ extern "C" void SelectThread_801a9c08(CpuContext* ctx)
     // Set thread to RUNNING state
     ::Memory::Write16(nextThread + 0x2C8u, 2);
 
+    NoteSelect(Fiber::GuestFiberManager::IsInitialized() && !Fiber::GuestFiberManager::HasFiber(nextThread) ? "pick-nofiber" : "pick", runningContext, nextThread);
     // Invoke switch callback
     TryInvokeSwitchCallback(runningContext, nextThread, cpu);
 

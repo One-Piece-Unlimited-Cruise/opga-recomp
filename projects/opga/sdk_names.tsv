@@ -41,3 +41,48 @@
 801fa260	OSRestoreInterrupts	cmpwi r3,0; mfmsr r4; beq -> rlwinm r5,r4,0,17,15 (clear EE) else ori r5,r4,0x8000; mtmsr r5; rlwinm r3,r4,17,31,31; blr
 8020afd0	CARDGetResultCode	returns *(s32*)(0x80365B24 + chan * 0x110) (__CARDBlock[chan].result) for chan 0-1, else -128 (CARD_RESULT_FATAL_ERROR)
 8020dc28	CARDCheckAsync	calls CARDCheckExAsync 8020D698 with a stack word for xferBytes and its callback
+80213d58	GXSetDispCopySrc	4 args; clears and packs gx+0x1e0 (cpDispSrc, BP id 0x49 at 80213da0) and gx+0x1e4 (cpDispSize, w-1/h-1, BP id 0x4A at 80213dc8); called from GXInit 8021184c and 80259f04; GXFrameBuf.o order: after GXAdjustForOverscan 80213c14
+80213dd4	GXSetTexCopySrc	same body as 80213d58 but on gx+0x1f0 (cpTexSrc, BP 0x49 at 80213e1c) and gx+0x1f4 (cpTexSize, BP 0x4A at 80213e44); the tex group 0x1f0..0x200 is the one GXSetTexCopyDst 80213e84 uses (0x1f8/0x1fc/0x200); 8 callers in game code (8014cebc, 802cc68c, ...)
+80213e50	GXSetDispCopyDst	2 args (width, height; the body reads only width, callers 80211854 / 80259f10 pass height in r4); gx+0x1e8 (cpDispStride) = ((width*2)&0xfffe)>>5 (rlwinm 80213e5c, srawi 80213e60) with BP id 0x4D (80213e78); called from GXInit 80211858 and 80259f14
+80213fb4	GXSetDispCopyFrame2Field	1 arg; sets bits 12-13 of gx+0x1ec cpDisp to the mode (rlwimi 80213fc0) and clears the same field in gx+0x1fc cpTex (80213fcc); called from GXInit 802118bc
+8021437c	GXSetDispCopyGamma	1 arg; sets bits 7-8 of gx+0x1ec cpDisp (rlwimi r0,r3,7,23,24 at 80214384), no FIFO write; sits between GXSetCopyFilter 80214174 and GXCopyDisp 80214390; called from GXInit 802118b4 and 80259fd4
+80214684	GXClearBoundingBox	0 args; writes BP 0x550003FF (80214698/8021469c) and 0x560003FF (802146a4/802146b0) to 0xCC008000 with opcode 0x61, then clears gx+0x2 bpSentNot (802146b4); last function in GXFrameBuf.o (just before GXInitLightSpot 802146bc); called from GXInit 802118c0
+802149d0	GXSetChanAmbColor	switch on chan r3 (0..5); RGB (lwz 0(r4)) or alpha (lbz 3(r4)) merged into gx+0xa8 / gx+0xac ambColor; XF write opcode 0x10, reg 0x100A+idx (80214a94), stores gx+0xa8+idx*4 (80214ab0); first function after GXLoadLightObjImm 80214954
+80214ab8	GXSetChanMatColor	same layout as 802149d0 on gx+0xb0 / gx+0xb4 matColor; XF reg 0x100C+idx (80214b7c), store 80214b98
+80214ba0	GXSetNumChans	1 arg; gx+0x204 genMode bits 4-6 = nChans (80214bb0); XF write 0x1009 = nChans (80214bbc-80214bc8); gx+0x5ac dirtyState |= 4 (80214bd0)
+80214bdc	GXSetChanCtrl	7 args (chan, enable, amb_src, mat_src, light_mask, diff_fn, attn_fn); builds the reg in r10 and writes XF 0x100E+(chan&3) (80214c38); if chan==4 (COLOR0A0) also writes 0x1010 (80214c54), if chan==5 also 0x1011 (80214c70); sets bpSentNot=1 (80214c84)
+80215498	GXInitTlutObj	4 args (tlut, lut, fmt, n_entries); tlut+0 = fmt<<10 (802154a8); tlut+4 = (lut>>5)&0x1FFFFF with BP id 0x64 (802154b4, 802154c0); sth n_entries at tlut+8 (802154c8) (GXTlutObj 0xC); GXLoadTlut 802154d0 reads tlut+4 / tlut+0 / tlut+8 (80215510, 8021552c, 80215548); called from 802ccb30
+80215ec4	__GXFlushTextureState	0 args; writes gx+0x124 bpMask to the FIFO with opcode 0x61 (80215ed8/80215edc) and clears gx+0x2 bpSentNot (80215ee0); last function in GXBump.o (after __GXSetIndirectMask 80215e94, before GXSetTevOp 80215ee8); called from GXInvalidateTexAll (802156a0, 802156c8) and GXLoadTlut (80215500, 80215524)
+80215e24	GXSetNumIndStages	r3&0xff inserted at genMode(__GXData+0x204) bits 16-18 (rlwimi 80215e30), dirtyState +0x5ac |= 6 (80215e3c); no FIFO write; GXBump.o order after GXSetIndTexCoordScale 80215ce0
+80215f74	GXSetTevColorIn	tevc[stage] at +0x130+stage*4: a<<12 (80215f8c), b<<8 (80215f98), c<<4 (80215f9c), d<<0 (80215fa0), BP write stw 80215fa4, bpSentNot=0; 5 args
+80215fb8	GXSetTevAlphaIn	teva[stage] at +0x170+stage*4: 3-bit a<<13 (80215fd0), b<<10, c<<7, d<<4 (80215fe4), BP write stw 80215fe8; alpha twin of 80215f74
+80215ffc	GXSetTevColorOp	tevc +0x130: op bit 18 (80216010), op>1 branch sets compare bits (80216028), bias<<16/scale<<20 (8021601c-80216020), clamp bit 19 (80216044), out_reg<<22 (80216048), BP write 8021604c; 6 args
+80216064	GXSetTevAlphaOp	same body as 80215ffc on teva +0x170 (lwz 80216074, stw 802160c0), BP write 802160b4
+802160cc	GXSetTevColor	GXColor* in r4; BP 0xE0+2*id (RA, stw 802160f4) then BP 0xE1+2*id (BG) written 3 times (8021610c/80216118/80216120), type bit 23 clear
+8021612c	GXSetTevKColor	GXColor* in r4; BP 0xE0+2*id and 0xE1+2*id with 8<<20 inserted (rlwimi 8021616c/80216178 -> bit 23 konst type), BG written once (80216184); 8-bit fields so not ColorS10
+80216190	GXSetTevKColorSel	ksel[stage>>1] at +0x1b0: even stage sel<<4 bits 4-8 (802161c0), odd stage sel<<14 (802161b0), BP write 802161e0
+802161ec	GXSetTevKAlphaSel	ksel[stage>>1] at +0x1b0: even stage sel<<9 (8021621c), odd stage sel<<19 (8021620c), BP write 8021623c
+8021657c	GXSetNumTevStages	(nStages-1) inserted at genMode +0x204 bits 10-13 (subi 80216584, rlwimi 8021658c), dirtyState +0x5ac |= 4 (80216598); right after GXSetTevOrder 802163e0 (end of GXTev.o)
+802165a4	GXSetFog	type r3 (fsel bits 21-23 rlwimi 8021676c, ortho bit3 802165bc), startz/endz/nearz/farz f1-f4, GXColor* r4 (lwz 80216718); BP 0xEE (80216744), 0xEF, 0xF0, 0xF1 (80216784), 0xF2 color>>8 (80216798); calls 8021e1a4
+80216930	GXSetColorUpdate	cmode0 +0x1d0 bit 3 (rlwimi 80216940), BP write 8021694c, stored back 80216950
+8021695c	GXSetAlphaUpdate	cmode0 +0x1d0 bit 4 (rlwimi 8021696c), BP write 80216978
+80216988	GXSetZMode	zmode +0x1d8: enable bit0 (80216994), func<<1 3 bits (802169a0), update bit4 (802169a4), BP write 802169a8; 3 args
+802169bc	GXSetZCompLoc	peCtrl +0x1dc bit 6 (rlwimi 802169cc), BP write 802169e4
+80216ac4	GXSetDither	cmode0 +0x1d0 bit 2 (rlwimi 80216ad4), BP write 80216ae0; GXPixel.o order after GXSetPixelFmt 802169f0
+80216af0	GXSetDstAlpha	cmode1 +0x1d4: alpha low 8 bits (80216b04), enable bit 8 (80216b14), BP write 80216b18; 2 args
+80216e1c	GXSetCurrentMtx	r3&0x3f into matIdxA +0x80 bits 0-5 (rlwimi 80216e30), then bl __GXSetMatrixIndex(0) 80216e3c
+80216f94	GXSetViewportJitter	if field r3==0 top f2 -= 0.5 (80216fa8-80216fac), f1-f6 to vp +0x4f4..+0x508 (80216fb4-80216fc8), bl __GXSetViewport 80216fcc, bpSentNot=1
+802170ac	GXSetScissorBoxOffset	(x+0x156)>>1 and (y+0x156)>>1<<10 (802170ac-802170c4), BP reg 0x59 (li 802170d4), FIFO write 802170dc
+802170ec	GXSetClipMode	XF load cmd 0x10 (802170f8), XF reg 0x1005 (802170fc/80217104), value r3 (80217108), bpSentNot=1
+80211c90	GXSetGPFifo	GXFifo: 1 arg (GXFifoObj*); stw r3,-0x7294(r13) (GPFifo) at 80211cc0; writes CP FIFO regs via __cpReg (r13-0x72BC) +0x20..+0x3A (sth 80211ccc-80211d84); compares CPUFifo r13-0x7298 with GPFifo (80211d8c) and sets r13-0x728C; __GXData+0x8 cpEnable to __cpReg+2 (80211df4); ends blr 80211e2c, right after GXSetCPUFifo 80211b68
+80210870	__GXInitRevisionBits	GXInit: sets __GXData VAT A bit 30 (+0x1C+i*4) and VAT B bit 31 (+0x3C+i*4) for 8 VATs, CP 0x08 0x80|i; XF 0x10 reg 0x1000 = 0x3F, XF 0x1012 = 1; BP 0x61 0x5800000F; callers GXInit 80210a14 and GXAbortFrame 80213288; between __GXShutdown 802106e0 and GXInit 80210a14
+80212780	GXClearVtxDesc	GXAttr: __GXData+0x14 = 0 then |= 0x200 (POS direct), +0x18 = 0, +0x4D4/+0x4D5 = 0, dirtyState +0x5AC |= 8; no args; follows __GXCalculateVLim (blr 8021277c), precedes GXSetVtxAttrFmt 802127b8
+80212318	GXSetVtxDescv	GXAttr: 1 arg list; jump table 0x803519E8 (80212318-8021231c), loop until attr == 0xFF, same per-attr writes to __GXData+0x14/+0x18/+0x4D0-0x4D5 as GXSetVtxDesc, dirtyState |= 8; starts right after GXSetVtxDesc blr at 80212314
+80212d1c	GXSetArray	GXAttr: 3 args (attr, base, stride); attr 0x19 mapped to 0xA (80212d1c-80212d24); CP 0x08 (0xA0|attr-9) = base & 0x3FFFFFFF, CP 0x08 (0xB0|attr-9) = stride & 0xFF (80212d34-80212d58); between __GXSetVAT 80212c94 and GXInvalidateVtxCache 80212d60
+80212ff0	GXSetNumTexGens	GXAttr: __GXData+0x204 (genMode) bits 0-3 = nTexGens; XF 0x10 reg 0x103F = nTexGens; dirtyState +0x5AC |= 4; follows GXSetTexCoordGen2 80212d70
+80213acc	GXSetLineWidth	GXGeometry: 2 args; __GXData+0x7C (lpSize) bits 0-7 = width, bits 16-18 = texOffsets; BP 0x61 write of +0x7C; bpSentNot +2 = 0; follows __GXSendFlushPrim 80213a44
+80213b0c	GXSetPointSize	GXGeometry: 2 args; __GXData+0x7C (lpSize) bits 8-15 = size, bits 19-21 = texOffsets; BP 0x61 write of +0x7C; bpSentNot = 0; between GXSetLineWidth 80213acc and GXEnableTexOffsets 80213b4c
+80213b94	GXSetCullMode	GXGeometry: 1 arg; GameCube bit swap ((m&1)<<1 | (m>>1)&1) into __GXData+0x204 (genMode) bits 14-15; dirtyState +0x5AC |= 4; no FIFO write; follows GXEnableTexOffsets 80213b4c
+80213bbc	GXSetCoPlanar	GXGeometry: 1 arg; __GXData+0x204 bit 19; BP 0x61 0xFE080000 (mask) then BP 0x61 genMode +0x204; between GXSetCullMode 80213b94 and __GXSetGenMode 80213bf0
+80213450	GXSetDrawSync	GXMisc: 1 arg (u16 token); OSDisableInterrupts; BP 0x61 (token & 0xFFFF) | 0x48000000 then | 0x47000000; inline GXFlush; OSRestoreInterrupts; bpSentNot +2 = 0; between GXAbortFrame 80213288 and GXDrawDone 80213504
+80213584	GXPixModeSync	GXMisc: no args; BP 0x61 write of __GXData+0x1DC (peCtrl) then bpSentNot +2 = 0; right after GXDrawDone 80213504, before GXPokeAlphaMode 802135a8
