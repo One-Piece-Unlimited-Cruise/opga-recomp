@@ -7,22 +7,28 @@
 //   disc-read   first DVDReadPrio / DVDReadAsyncPrio served from the disc root
 // "[opga] status t=<s> copies=<n> (+<per second>)" every second after "main". The OPUA recomp also printed
 // game objects (its Project, the fiber scheduler's task); OPGA's counterparts are not identified yet.
-// "[opga] dvd read <path> off=<o> len=<n>" the first time each disc file is read.
+// "[opga] dvd read #<n> <path> off=<o> len=<n>" for the first read of each disc file, the first 64 reads, then every 256th.
 // Switch: OPGA_HLE_STATUS=0 stops the status thread; the milestone lines stay (opga_hle_switch.h).
 #include "hle/opga/milestones.h"
 #include "hle/opga/opga_hle_switch.h"
 #include "memory.h"
+#include "system_bridge.h"
 
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <iostream>
 #include <mutex>
 #include <set>
 #include <string>
 #include <thread>
 
 extern "C" bool g_opgaTraceNative = false;
+extern "C" uint64_t OpgaInterruptDeliveries();
+bool OS_HLE_InterruptsEnabled() noexcept;
+extern "C" void OpgaInterruptTransitions(uint32_t out[5]);
+extern "C" void OpgaDumpInterruptRing();
 
 namespace {
 std::atomic<uint64_t> g_copyDisp{0};
@@ -60,6 +66,15 @@ void StatusThread() {
         stalledSeconds = copies == lastCopies ? stalledSeconds + 1 : 0;
         lastCopies = copies;
         if (g_opgaTraceNative) {
+            uint32_t retraces = 0;
+            Memory::TryRead32(0x803F8994u, retraces);  // VI retrace count (rebind_overrides: __VIRetraceCount)
+            uint32_t t[5] = {};
+            OpgaInterruptTransitions(t);
+            std::fprintf(stderr,
+                         "[opga]   irq deliveries=%llu vi retraces=%u interrupts=%s (last off: path %u in 0x%08X thread "
+                         "0x%08X; last on: 0x%08X thread 0x%08X)\n",
+                         static_cast<unsigned long long>(OpgaInterruptDeliveries()), retraces,
+                         OS_HLE_InterruptsEnabled() ? "on" : "off", t[0], t[1], t[2], t[3], t[4]);
             PrintHotSites();
             if (stalledSeconds == 3) g_backchainRequested.store(true, std::memory_order_relaxed);
         }
@@ -95,7 +110,9 @@ const bool g_traceFromBoot = [] {
 }();
 } // namespace
 
+extern "C" thread_local uint32_t g_opgaLastNativeLr = 0;
 extern "C" void OpgaNativeHit(uint32_t lr, uint32_t sp) {
+    g_opgaLastNativeLr = lr;
     if (g_backchainRequested.load(std::memory_order_relaxed) && g_backchainRequested.exchange(false)) {
         // Stall diagnostics: the guest stack backchain of whichever thread makes the next native call.
         std::fprintf(stderr, "[opga] stall backchain: lr=0x%08X sp=0x%08X\n", lr, sp);
@@ -109,6 +126,11 @@ extern "C" void OpgaNativeHit(uint32_t lr, uint32_t sp) {
             std::fprintf(stderr, "[opga]   #%d sp=0x%08X lr=0x%08X\n", depth, prev, savedLr);
             frame = prev;
         }
+        OpgaDumpInterruptRing();
+        // OPGA_STALL_MEM1=<file> also writes MEM1 there, from the stalled guest thread.
+        if (const char* mem1 = std::getenv("OPGA_STALL_MEM1"); mem1 && mem1[0] != '\0') {
+            SystemBridge::WriteGuestMemorySnapshot(std::cerr, mem1);
+        }
         std::fflush(stderr);
     }
     const uint32_t i = (lr >> 2) & (kSites - 1);
@@ -121,8 +143,12 @@ extern "C" void OpgaCountCopyDisp() { g_copyDisp.fetch_add(1, std::memory_order_
 extern "C" void OpgaTraceDvdRead(const char* path, uint32_t offset, uint32_t length) {
     static std::mutex mutex;
     static std::set<std::string> seen;
+    static uint64_t reads = 0;
     std::lock_guard<std::mutex> lock(mutex);
-    if (!seen.insert(path ? path : "?").second) return;
-    std::fprintf(stderr, "[opga] dvd read %s off=0x%X len=0x%X\n", path ? path : "?", offset, length);
+    ++reads;
+    const bool firstForPath = seen.insert(path ? path : "?").second;
+    if (!firstForPath && reads > 64 && (reads % 256) != 0) return;
+    std::fprintf(stderr, "[opga] dvd read #%llu %s off=0x%X len=0x%X\n", static_cast<unsigned long long>(reads),
+                 path ? path : "?", offset, length);
     std::fflush(stderr);
 }

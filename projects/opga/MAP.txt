@@ -6976,9 +6976,9 @@
 801f9d1c 0x801f9d1c
 801f9e5c 0x801f9e5c
 801f9f98 0x801f9f98
-801fa238 0x801fa238
-801fa24c 0x801fa24c
-801fa260 0x801fa260
+801fa238 OSDisableInterrupts
+801fa24c OSEnableInterrupts
+801fa260 OSRestoreInterrupts
 801fa284 0x801fa284
 801fa2a0 0x801fa2a0
 801fa2b4 __OSInterruptInit

@@ -207,23 +207,39 @@ stopped on "MMIO read blocked (non-GPU)" at `0xCC003024`. Correction (later the 
 - check-bindings 123/123. Run: past `AIStartDMA`, `salInitDsp` and `CARDInit`; the first ARAM transfer runs
   (`ARQPostRequest` MEM1->ARAM 0x500 bytes to ARAM 0x4000). The AI DMA callback 8024F150 has not been seen yet.
 
+### Interrupt delivery
+
+- `OSDisableInterrupts` 801FA238, `OSEnableInterrupts` 801FA24C and `OSRestoreInterrupts` 801FA260 are bound to the
+  runtime's interrupt HLEs (`sdk_names.tsv`). The game's own enable / restore calls go through
+  `OSEnableInterrupts_Guest_801a65c0` / `OSRestoreInterrupts_Guest_801a65d4` (`hle/os/os_interrupt.cpp`): when they
+  turn interrupts back on they deliver what is due (VI retrace, OS alarms, AI DMA; at most every 0.25 ms), as hardware
+  takes a pending interrupt when MSR[EE] is set. The runtime's own callers (fiber switches, alarm / message HLEs) keep
+  the plain functions.
+- Interrupt-context callbacks restore the interrupted thread's state afterwards, like `rfi`: the AI DMA tick
+  (`hle/audio/audio.cpp`: the runtime flag and the current context's +0x1A2 bit go back to their exact earlier values) and the delivery above. GOQEAF's AI DMA callback 8024F150 enables interrupts around its
+  synth frame (`OSEnableInterrupts` at 8024F1BC, synth at 8024F1C8, `OSDisableInterrupts` at 8024F1CC); without the
+  restore the main thread was left with interrupts off and every later disable / restore pair kept them off.
+- Diagnostics with `OPGA_TRACE_NATIVE=1`: the status line also prints the delivery count, the VI retrace count and the
+  interrupt state with the last on / off change; the stall dump prints the last 64 changes (thread, call site) and,
+  with `OPGA_STALL_MEM1=<file>`, writes MEM1 from the stalled thread. DVD reads are logged for the first 64 reads, the
+  first read of each file, then every 256th (`[opga] dvd read #n`).
+- check-bindings 126/126. Run: the CRI file waits pass. 13 disc reads: `oga2.apf` header (0x800, 0x5000),
+  `main/base.pac` (0xA0800 at 0xD01E800 in `oga2.apf`), then the `oga_bgm.afs` and `eventeng.afs` partition tables. The
+  AI DMA callback 8024F150 runs, so MusyX's synth frame runs. The game's main loop (`8007F1C0`) starts.
+
 ## Current blocker
 
-The run no longer crashes; it lasts the full 20 s but stops making frames after the first `GXCopyDisp`. The main thread
-(`8007F018` -> `80252FB0` -> `80299D08` -> `8029B38C`) waits for a CRI ADXF file read: `while (status != 3)
-{ ADXM_ExecMain 802A7CA0; 8029B5C8; 8029B590; }`, about 3 million lock / unlock rounds per second (`OSSetThreadPriority`
-801FD48C). No disc read has been issued (`[opga] dvd read` never appears). The read is driven by CRI's ADX threads
-(VSync thread priority 8 and its servers), which wake on the VI retrace interrupt. The runtime delivers VI retraces,
-alarms and audio DMA only when the scheduler goes idle or at GX calls, and this loop does neither, so the ADX threads
-never run. Interrupts need a delivery point while a thread busy-waits: for example when the game re-enables
-interrupts (`OSRestoreInterrupts` 801FA260 / `OSEnableInterrupts` 801FA24C, both still translated), or at the
-scheduler's reschedule.
+After about 2 s the main loop's per-frame controller poll (`8007F1C0` -> `8025A544` (bl at 8007F2C4) -> `80257E10` (bl at 8025A558), through its table at 0x80356880 ->
+`802580F4` -> `80257BFC`) calls
+`OSGetResetButtonState` 801FB40C, which reads the PI interrupt cause register 0xCC003000 (reset switch, after
+`__OSGetSystemTime`) -> "MMIO read blocked". It needs an answer for a reset switch that is never pressed.
 
 ## Next steps
 
-1. Interrupt delivery during busy-waits (see "Current blocker"), so CRI's ADX threads and the AI DMA callback run.
-2. Audio output: teach the AX mixer (`ax_mix.cpp`) the GameCube AX microcode 0x4e8a8b21 (command set, PB layout
-   without `lpf`, mixer-control bits) and route the sound driver's `0xBABE` command-list mails to it; then CRI ADX.
+1. `OSGetResetButtonState` 801FB40C (see "Current blocker"), then the next stop in the main loop.
+2. Audio output: the sound driver's `0xBABE` command-list mails already reach the AX mixer (`ax_mix.cpp` `HandleMail`),
+   which stops on the first GameCube command it does not know (log: "unknown AX command 0x8176"). Teach it the GameCube
+   AX microcode 0x4e8a8b21 (command set, PB layout without `lpf`, mixer-control bits); then CRI ADX.
 3. Continue the GX port: display lists (`GXBeginDisplayList` / `GXEndDisplayList` HLEs still use the RVL DL FIFO
    globals), then the first presented frame.
 4. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and

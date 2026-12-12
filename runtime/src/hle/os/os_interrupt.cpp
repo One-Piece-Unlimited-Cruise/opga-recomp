@@ -1,6 +1,7 @@
 // Interrupt masking/dispatch plus the EXI/IPC hardware stubs that hang off it.
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -9,6 +10,8 @@
 #include <mutex>
 
 #include "abi_bridge.h"
+#include "fiber_manager.h"
+#include "guest_abi/exec_guard.h"
 #include "memory.h"
 #include "hle_stubs.h"
 #include "ppc_runtime.h"
@@ -49,10 +52,96 @@ inline void UpdateCurrentContextInterruptFlag(bool enabled)
 }
 } // namespace
 
+extern "C" int32_t OS__RestoreInterrupts_801a65d4(int32_t level);
+
+namespace {
+// Interrupt delivery at re-enable. The runtime raises VI retraces, OS alarms and AI DMA completions from host time,
+// but it used to deliver them only when the guest scheduler went idle or at GX calls. A guest thread that busy-waits
+// for another thread never reaches either: GOQEAF's CRI ADXF read wait (8029B38C) loops on a lock / unlock that only
+// toggles interrupts, so CRI's VSync-driven ADX threads never ran and the read was never issued. Hardware takes a
+// pending external interrupt the moment MSR[EE] is set again, so OSEnableInterrupts / OSRestoreInterrupts deliver
+// whatever is due when they turn interrupts back on. The callbacks run on a private register file with thread
+// switches deferred (the same path GX calls use); the woken thread runs at the next reschedule.
+thread_local bool t_deliveringInterrupts = false;
+std::atomic<uint64_t> g_enableDeliveries{0};
+// Diagnostics under OPGA_TRACE_NATIVE=1: where interrupts last went off and on (active function, path, thread).
+std::atomic<uint32_t> g_lastOffAddress{0};
+std::atomic<uint32_t> g_lastOffPath{0};  // 1 disable, 2 restore(0), 3 mirror restore
+std::atomic<uint32_t> g_lastOffThread{0};
+std::atomic<uint32_t> g_lastOnThread{0};
+std::atomic<uint32_t> g_lastOnAddress{0};
+inline uint32_t CurrentGuestThreadForDiagnostics()
+{
+    return Fiber::GuestFiberManager::IsInitialized() ? Fiber::GuestFiberManager::GetCurrentGuestThread() : 0;
+}
+// Diagnostics under OPGA_TRACE_NATIVE=1 (printed with the stall backchain): the last 64 interrupt on/off changes,
+// with the guest thread and the call site of the interrupt function (the LR the native-call hook saw).
+extern "C" bool g_opgaTraceNative;
+extern "C" thread_local uint32_t g_opgaLastNativeLr;
+struct IrqEvent { uint32_t thread, address, path; bool on; };
+IrqEvent g_irqRing[64];
+std::atomic<uint32_t> g_irqRingNext{0};
+inline void RecordInterruptChange(const char* what, uint32_t path)
+{
+    if (!g_opgaTraceNative) return;
+    const uint32_t i = g_irqRingNext.fetch_add(1, std::memory_order_relaxed) & 63u;
+    g_irqRing[i] = IrqEvent{CurrentGuestThreadForDiagnostics(), g_opgaLastNativeLr, path, what[1] == 'n'};
+}
+inline void NoteInterruptsOff(uint32_t path)
+{
+    RecordInterruptChange("off", path);
+    if (!g_opgaTraceNative) return;
+    g_lastOffAddress.store(TranslatedExecution::CurrentAddress(), std::memory_order_relaxed);
+    g_lastOffPath.store(path, std::memory_order_relaxed);
+    g_lastOffThread.store(CurrentGuestThreadForDiagnostics(), std::memory_order_relaxed);
+}
+inline void NoteInterruptsOn()
+{
+    RecordInterruptChange("on", 0);
+    if (!g_opgaTraceNative) return;
+    g_lastOnAddress.store(TranslatedExecution::CurrentAddress(), std::memory_order_relaxed);
+    g_lastOnThread.store(CurrentGuestThreadForDiagnostics(), std::memory_order_relaxed);
+}
+std::atomic<int64_t> g_nextInterruptPollNs{0};
+constexpr int64_t kInterruptPollIntervalNs = 250'000;  // 0.25 ms: finer than the 3 ms AI block and 16.7 ms retrace
+
+void DeliverDueInterruptsOnEnable()
+{
+    if (t_deliveringInterrupts) {
+        return;
+    }
+    const int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                            std::chrono::steady_clock::now().time_since_epoch())
+                            .count();
+    int64_t next = g_nextInterruptPollNs.load(std::memory_order_relaxed);
+    if (now < next ||
+        !g_nextInterruptPollNs.compare_exchange_strong(next, now + kInterruptPollIntervalNs,
+                                                       std::memory_order_relaxed)) {
+        return;
+    }
+    t_deliveringInterrupts = true;
+    g_enableDeliveries.fetch_add(1, std::memory_order_relaxed);
+    try {
+        VI_HLE_ProcessRetracesDeferred(1);
+        OS_HLE_ProcessAlarmsDeferred(8);
+        Audio_HLE_PollDeferred();
+    } catch (...) {
+        t_deliveringInterrupts = false;
+        OS__RestoreInterrupts_801a65d4(1);
+        throw;
+    }
+    t_deliveringInterrupts = false;
+    // Like the rfi that ends a hardware interrupt: the interrupted thread had just enabled interrupts, whatever
+    // the handlers left behind (the flag and the current context's +0x1A2 bit 2).
+    OS__RestoreInterrupts_801a65d4(1);
+}
+} // namespace
+
 // Minimal, host-side replacements for early OS interrupt/exception helpers.
 extern "C" int32_t OS__DisableInterrupts_801a65ac()
 {
     const bool previous = g_interrupts_enabled.exchange(false);
+    if (previous) NoteInterruptsOff(1);
     UpdateCurrentContextInterruptFlag(false);
     return previous ? 1 : 0;
 }
@@ -60,6 +149,8 @@ extern "C" int32_t OS__DisableInterrupts_801a65ac()
 extern "C" int32_t OS__RestoreInterrupts_801a65d4(int32_t level)
 {
     const bool prev = g_interrupts_enabled.exchange(level != 0);
+    if (prev && level == 0) NoteInterruptsOff(2);
+    if (!prev && level != 0) NoteInterruptsOn();
     UpdateCurrentContextInterruptFlag(level != 0);
     return prev ? 1 : 0;
 }
@@ -67,8 +158,51 @@ extern "C" int32_t OS__RestoreInterrupts_801a65d4(int32_t level)
 extern "C" int32_t OS__EnableInterrupts_801a65c0()
 {
     const bool prev = g_interrupts_enabled.exchange(true);
+    if (!prev) NoteInterruptsOn();
     UpdateCurrentContextInterruptFlag(true);
     return prev ? 1 : 0;
+}
+
+// Diagnostics (milestones.cpp status line under OPGA_TRACE_NATIVE=1): delivery rounds so far.
+extern "C" uint64_t OpgaInterruptDeliveries() { return g_enableDeliveries.load(std::memory_order_relaxed); }
+extern "C" void OpgaDumpInterruptRing()
+{
+    const uint32_t end = g_irqRingNext.load(std::memory_order_relaxed);
+    for (uint32_t k = end > 64 ? end - 64 : 0; k < end; ++k) {
+        const IrqEvent& e = g_irqRing[k & 63u];
+        std::fprintf(stderr, "[irq] %s thread 0x%08X caller lr 0x%08X path %u\n", e.on ? "on " : "off", e.thread, e.address,
+                     e.path);
+    }
+}
+
+extern "C" void OpgaInterruptTransitions(uint32_t out[5])
+{
+    out[0] = g_lastOffPath.load(std::memory_order_relaxed);
+    out[1] = g_lastOffAddress.load(std::memory_order_relaxed);
+    out[2] = g_lastOffThread.load(std::memory_order_relaxed);
+    out[3] = g_lastOnAddress.load(std::memory_order_relaxed);
+    out[4] = g_lastOnThread.load(std::memory_order_relaxed);
+}
+
+// The game's own OSEnableInterrupts / OSRestoreInterrupts (the registrations below). The runtime's internal callers
+// (fiber switches, alarm and message HLEs) keep using the plain functions above, so interrupts are only delivered
+// from a point in guest code, never in the middle of a host-side context switch.
+extern "C" int32_t OSRestoreInterrupts_Guest_801a65d4(int32_t level)
+{
+    const int32_t prev = OS__RestoreInterrupts_801a65d4(level);
+    if (level != 0 && prev == 0) {
+        DeliverDueInterruptsOnEnable();
+    }
+    return prev;
+}
+
+extern "C" int32_t OSEnableInterrupts_Guest_801a65c0()
+{
+    const int32_t prev = OS__EnableInterrupts_801a65c0();
+    if (prev == 0) {
+        DeliverDueInterruptsOnEnable();
+    }
+    return prev;
 }
 
 bool OS_HLE_InterruptsEnabled() noexcept
@@ -79,7 +213,9 @@ bool OS_HLE_InterruptsEnabled() noexcept
 void OS_HLE_RestoreInterruptMirror(bool enabled) noexcept
 {
     // An idle host frame must not update another guest thread's context flags.
-    g_interrupts_enabled.store(enabled, std::memory_order_release);
+    const bool previous = g_interrupts_enabled.exchange(enabled, std::memory_order_acq_rel);
+    if (previous && !enabled) NoteInterruptsOff(3);
+    if (!previous && enabled) NoteInterruptsOn();
 }
 
 extern "C" uint32_t OS____InterruptInit_801a661c(uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6, uint32_t r7, uint32_t r8)
@@ -239,9 +375,9 @@ extern "C" uint32_t SetInterruptMask_801a66e0(uint32_t mask, uint32_t enable)
     return 0;
 }
 
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 801A65AC, OS__DisableInterrupts_801a65ac, int32_t, (), ());
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 801A65C0, OS__EnableInterrupts_801a65c0, int32_t, (), ());
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 801A65D4, OS__RestoreInterrupts_801a65d4, int32_t, (int32_t level), (level));
+PPC_NATIVE_OVERRIDE(801FA238 /*mkw:801A65AC*/, OS__DisableInterrupts_801a65ac, int32_t, (), ());
+PPC_NATIVE_OVERRIDE(801FA24C /*mkw:801A65C0*/, OSEnableInterrupts_Guest_801a65c0, int32_t, (), ());
+PPC_NATIVE_OVERRIDE(801FA260 /*mkw:801A65D4*/, OSRestoreInterrupts_Guest_801a65d4, int32_t, (int32_t level), (level));
 PPC_NATIVE_OVERRIDE(801FA2B4 /*mkw:801A661C*/, OS____InterruptInit_801a661c, uint32_t, (uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6, uint32_t r7, uint32_t r8), (r3, r4, r5, r6, r7, r8));
 PPC_NATIVE_OVERRIDE(801FA328 /*mkw:801A66E0*/, SetInterruptMask_801a66e0, uint32_t, (uint32_t mask, uint32_t enable), (mask, enable));
 PPC_NATIVE_OVERRIDE(801F5BB8 /*mkw:801A00E0*/, OS__ExceptionInit_801a00e0, uint32_t, (uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6, uint32_t r7, uint32_t r8, uint32_t r20), (r3, r4, r5, r6, r7, r8, r20));

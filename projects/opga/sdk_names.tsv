@@ -36,3 +36,6 @@
 80209320	DSPCheckMailFromDSP	lhz 0xCC005004; rlwinm 17,31,31 (bit 15)
 80209330	DSPReadMailFromDSP	lhz 0xCC005004 and 0xCC005006; rlwimi into one word
 80209348	DSPSendMailToDSP	sth high half to 0xCC005000, low half to 0xCC005002
+801fa238	OSDisableInterrupts	mfmsr r3; rlwinm r4,r3,0,17,15 (clear EE 0x8000); mtmsr r4; rlwinm r3,r3,17,31,31 (old EE); blr
+801fa24c	OSEnableInterrupts	mfmsr r3; ori r4,r3,0x8000; mtmsr r4; rlwinm r3,r3,17,31,31; blr
+801fa260	OSRestoreInterrupts	cmpwi r3,0; mfmsr r4; beq -> rlwinm r5,r4,0,17,15 (clear EE) else ori r5,r4,0x8000; mtmsr r5; rlwinm r3,r4,17,31,31; blr

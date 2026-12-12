@@ -17,6 +17,9 @@
 #include <mutex>
 #include <vector>
 
+void OS_HLE_RestoreInterruptMirror(bool enabled) noexcept;
+constexpr uint32_t kOSCurrentContextAddrForAudio = 0x800000D4u;  // OS_CURRENT_CONTEXT (os_internal.h)
+
 namespace {
 constexpr uint32_t kDefaultSampleRate = 32000u;
 constexpr uint32_t kAudioChannels = 2u;
@@ -467,9 +470,35 @@ void Audio_HLE_Tick(CpuContext* ctx, uint32_t deltaMicros)
                     ReportAudioProblem("Audio", "AI DMA callback not registered; skipping");
                 }
             } else {
+                // The AI DMA interrupt: the handler runs with interrupts off, and its return (rfi) restores the
+                // interrupted thread's state. GOQEAF's callback 8024F150 calls OSEnableInterrupts (8024F1BC) around its
+                // synth frame and OSDisableInterrupts (8024F1CC) before returning; without this restore the
+                // interrupted thread kept running with interrupts off. Both the runtime's flag and the current
+                // context's interrupt bit (+0x1A2 bit 2, which the callback's calls rewrite and the scheduler reads)
+                // go back to exactly what they were.
+                const bool interruptsBefore = OS_HLE_InterruptsEnabled();
+                uint32_t contextBefore = 0;
+                uint16_t modeFlagsBefore = 0;
+                const bool haveModeFlags = Memory::TryRead32(kOSCurrentContextAddrForAudio, contextBefore) &&
+                                           contextBefore != 0 &&
+                                           MemoryInline::TryReadGuestScalar(contextBefore + 0x1A2u, modeFlagsBefore);
+                const auto restoreInterruptedState = [&] {
+                    OS_HLE_RestoreInterruptMirror(interruptsBefore);
+                    if (haveModeFlags) {
+                        MemoryInline::TryWriteGuestScalar(contextBefore + 0x1A2u, modeFlagsBefore);
+                    }
+                };
+                OS_HLE_RestoreInterruptMirror(false);
                 Memory::TryWrite32(kAICallbackBusyAddr, 1);
-                InvokeIndirectCpu(callback, cpu);
+                try {
+                    InvokeIndirectCpu(callback, cpu);
+                } catch (...) {
+                    Memory::TryWrite32(kAICallbackBusyAddr, 0);
+                    restoreInterruptedState();
+                    throw;
+                }
                 Memory::TryWrite32(kAICallbackBusyAddr, 0);
+                restoreInterruptedState();
                 AxDspHle::ServiceDeferredCallbacks();
             }
         }

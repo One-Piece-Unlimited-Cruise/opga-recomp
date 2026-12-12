@@ -109,7 +109,8 @@ public:
 
 // OPUA diagnostics (runtime/src/hle/opga/milestones.cpp): with OPGA_TRACE_NATIVE=1 every native call is counted by
 // its guest call site (LR) and the hottest sites are printed once per second; when no frame is copied for three
-// seconds, the next native call also prints the calling guest thread's stack backchain (r1).
+// seconds, the next native call also prints the calling guest thread's stack backchain (r1), and writes MEM1 to
+// the file OPGA_STALL_MEM1 names, if set.
 extern "C" bool g_opgaTraceNative;
 extern "C" void OpgaNativeHit(uint32_t lr, uint32_t sp);
 
