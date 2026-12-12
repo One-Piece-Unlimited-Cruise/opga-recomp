@@ -1,5 +1,6 @@
 #include "memory.h"
 #include "hle/gc_di_regs.h"
+#include "hle/gc_pi_regs.h"
 #include "hle/gc_vi_regs.h"
 #include "hle/hollywood_gpio.h"
 
@@ -630,7 +631,8 @@ uint16_t MemoryInline::Read16Slow(uint32_t addr) {
 
 uint32_t MemoryInline::Read32Slow(uint32_t addr) {
     if (IsMmioAddress(addr)) {
-        if (uint32_t value = 0; HollywoodGpio_Read32(addr, value) || GcDiRegs_Read32(addr, value)) {
+        if (uint32_t value = 0; HollywoodGpio_Read32(addr, value) || GcDiRegs_Read32(addr, value) ||
+                                       GcPiRegs_Read32(addr, value)) {
             return value;
         }
         ThrowMmioReadBlocked(addr, sizeof(uint32_t));

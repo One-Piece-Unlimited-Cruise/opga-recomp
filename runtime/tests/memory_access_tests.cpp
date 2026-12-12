@@ -318,6 +318,24 @@ void TestGameCubeDiRegisters() {
     Require(blocked, "an MMIO read outside the DI registers was answered");
 }
 
+void TestGameCubePiResetSwitch() {
+    Require(Memory::Read32(0xCC003000u) == 0x00010000u, "PI INTSR did not report the reset switch released");
+    bool blocked = false;
+    try {
+        (void)Memory::Read32(0xCC003004u);  // PI INTMR: not answered
+    } catch (const Memory::AccessViolation&) {
+        blocked = true;
+    }
+    Require(blocked, "a PI register other than INTSR was answered");
+    blocked = false;
+    try {
+        Memory::Write32(0xCC003000u, 0xFFFFFFFFu);  // INTSR writes acknowledge interrupts: not modeled
+    } catch (const Memory::AccessViolation&) {
+        blocked = true;
+    }
+    Require(blocked, "a PI INTSR write was accepted");
+}
+
 void TestGameCubeViDtvStatus() {
     Require(Memory::Read16(0xCC00206Eu) == 0u, "VI DTV status was not the NTSC-U retail value 0");
     bool blocked = false;
@@ -334,8 +352,8 @@ int main(int argc, char** argv) {
         Memory::Init(TestConfig());
         const std::string_view selection = argc > 1 ? argv[1] : "all";
         Require(selection == "all" || selection == "ranges" || selection == "single-loads" ||
-                    selection == "deferred-endpoint" || selection == "gc-di" || selection == "gc-vi",
-                "expected all, ranges, single-loads, deferred-endpoint, gc-di or gc-vi");
+                    selection == "deferred-endpoint" || selection == "gc-di" || selection == "gc-vi" || selection == "gc-pi",
+                "expected all, ranges, single-loads, deferred-endpoint, gc-di, gc-vi or gc-pi");
         if (selection == "all" || selection == "ranges") {
             TestRanges();
             TestWritableRanges();
@@ -346,6 +364,7 @@ int main(int argc, char** argv) {
         if (selection == "all" || selection == "single-loads") TestSingleLoads();
         if (selection == "all" || selection == "gc-di") TestGameCubeDiRegisters();
         if (selection == "all" || selection == "gc-vi") TestGameCubeViDtvStatus();
+        if (selection == "all" || selection == "gc-pi") TestGameCubePiResetSwitch();
         Memory::Reset();
         return 0;
     } catch (const std::exception& error) {

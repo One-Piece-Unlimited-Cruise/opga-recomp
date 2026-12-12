@@ -227,16 +227,26 @@ stopped on "MMIO read blocked (non-GPU)" at `0xCC003024`. Correction (later the 
   `main/base.pac` (0xA0800 at 0xD01E800 in `oga2.apf`), then the `oga_bgm.afs` and `eventeng.afs` partition tables. The
   AI DMA callback 8024F150 runs, so MusyX's synth frame runs. The game's main loop (`8007F1C0`) starts.
 
+### Reset switch
+
+- `include/hle/gc_pi_regs.h`: 32-bit reads of PI INTSR (0xCC003000) return 0x00010000 (reset switch released, no
+  interrupt cause pending), for `OSGetResetButtonState` 801FB40C in the per-frame controller poll. Other PI registers
+  and INTSR writes stay blocked; `opga_memory_access_tests gc-pi` covers it.
+- Run: past the controller poll; the next stop is a later call in the same main-loop iteration, on the memory card.
+
 ## Current blocker
 
-After about 2 s the main loop's per-frame controller poll (`8007F1C0` -> `8025A544` (bl at 8007F2C4) -> `80257E10` (bl at 8025A558), through its table at 0x80356880 ->
-`802580F4` -> `80257BFC`) calls
-`OSGetResetButtonState` 801FB40C, which reads the PI interrupt cause register 0xCC003000 (reset switch, after
-`__OSGetSystemTime`) -> "MMIO read blocked". It needs an answer for a reset switch that is never pressed.
+The main loop's per-frame call `802E6634` (at `8007F3A8`) -> `802E47C8` -> `CARDProbeEx` 8020DD1C -> `EXIProbeEx`
+8022E45C -> `__EXIProbe` 8022E268 reads the EXI channel status register (0xCC006800 + channel * 0x14, at 8022E2B8)
+-> "MMIO read blocked" (the runtime aborts, `crash_sigabrt.txt`). The runtime has no CARD layer yet: aurora's CARD
+library (`aurora::card`, GCI files on the host) is linked but nothing routes the game's CARD API to it.
 
 ## Next steps
 
-1. `OSGetResetButtonState` 801FB40C (see "Current blocker"), then the next stop in the main loop.
+1. Saves: route GOQEAF's CARD API (`CARDInit` 8020ADC8, `CARDProbeEx` 8020DD1C, `CARDMountAsync` 8020E424,
+   `CARDCheckExAsync` 8020D698, `CARDFreeBlocks` 8020B000, `CARDOpen` / `CARDClose` / `CARDCreateAsync` / `CARDReadAsync` /
+   `CARDWriteAsync` / `CARDDeleteAsync` / `CARDGetStatus` / `CARDSetStatusAsync` / `CARDFormatAsync`, `CARDUnmount`) to
+   aurora::card, with GCI files per game under the user data folder (see "Current blocker").
 2. Audio output: the sound driver's `0xBABE` command-list mails already reach the AX mixer (`ax_mix.cpp` `HandleMail`),
    which stops on the first GameCube command it does not know (log: "unknown AX command 0x8176"). Teach it the GameCube
    AX microcode 0x4e8a8b21 (command set, PB layout without `lpf`, mixer-control bits); then CRI ADX.
@@ -249,8 +259,7 @@ After about 2 s the main loop's per-frame controller poll (`8007F1C0` -> `8025A5
 6. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
 7. Port the input layer: `hle/input/pad.cpp` routes PADRead to aurora's PAD (aurora::pad), with the keyboard / mouse
    bindings of `input_bindings` mapped to the GameCube controller.
-8. Port saves: CARD HLE onto aurora::card (GCI folder per game under the user data folder).
-9. The launcher (Windows, Linux, macOS) still validates and extracts a Wii disc into `assets/DATA`; teach it the
+8. The launcher (Windows, Linux, macOS) still validates and extracts a Wii disc into `assets/DATA`; teach it the
    GameCube layout and drop the SYSCONF / NAND steps.
 
 ## Temporary debug edits
