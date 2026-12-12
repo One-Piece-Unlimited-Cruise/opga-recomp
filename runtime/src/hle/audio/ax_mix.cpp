@@ -1,6 +1,7 @@
 #include "ax_dsp.h"
 
 #include "ax_internal.h"
+#include "ax_gc.h"
 
 #include "abi_bridge.h"
 #include "perf_stats.h"
@@ -298,6 +299,15 @@ private:
             }
             break;
         case MailState::WaitingForCmdListAddress:
+            if (m_gcAx) {
+                // GameCube AX: run the list here, on the guest thread (ax_gc.cpp); the DSP answers with a yield.
+                GcAxRunCommandList(mail, static_cast<uint16_t>(m_cmdListSize), m_ucodeCrc, BaseCoefficients());
+                m_cmdListSize = 0;
+                PushMail(kDspYield);
+                ++m_deferredResumeCallbacks;
+                m_mailState = MailState::WaitingForNextTask;
+                break;
+            }
             // The previous mix owns m_cmdList, the mix buses and the PB chain
             // until it finishes. In practice this join is free
             JoinMix();
@@ -1002,6 +1012,13 @@ private:
         }
 
         m_ucodeCrc = crc;
+        const bool gcAx = IsGameCubeAxUCode(crc);
+        if (gcAx != m_gcAx) {
+            m_gcAx = gcAx;
+            GcAxAttachAram(gcAx);
+            GcAxReset();
+            RT_LOGF(RT_TAG_AUDIO, "AX: microcode 0x%08X is %s\n", crc, gcAx ? "GameCube AX" : "Wii AX");
+        }
         const PBLayout derivedPBLayout = PBLayoutForUCode(crc);
         if (derivedPBLayout != PBLayout::Unknown) {
             m_pbLayout = derivedPBLayout;
@@ -1134,72 +1151,7 @@ private:
     static uint32_t ResampleAudio(Reader&& readSample, int16_t* out, uint32_t count, int16_t* lastSamples,
                                   uint32_t pos, uint32_t ratio, uint16_t srcType,
                                   const int16_t* coeffs = nullptr) {
-        if (coeffs && srcType == 0) {
-            std::array<int16_t, 4> temp{};
-            std::memcpy(temp.data(), lastSamples, sizeof(int16_t) * 4);
-            uint32_t idx = 4;
-            uint32_t readSamples = 0;
-            for (uint32_t i = 0; i < count; ++i) {
-                pos += ratio;
-                while (pos >= 0x10000u) {
-                    temp[idx++ & 3] = readSample(readSamples++);
-                    pos -= 0x10000u;
-                }
-
-                const uint16_t fracIndex = static_cast<uint16_t>(((pos & 0xffffu) >> 9) << 2);
-                const int16_t* c = coeffs + fracIndex;
-                const int64_t t0 = temp[idx++ & 3];
-                const int64_t t1 = temp[idx++ & 3];
-                const int64_t t2 = temp[idx++ & 3];
-                const int64_t t3 = temp[idx++ & 3];
-                out[i] = ClampS16((t0 * c[0] + t1 * c[1] + t2 * c[2] + t3 * c[3]) >> 15);
-            }
-            lastSamples[3] = temp[--idx & 3];
-            lastSamples[2] = temp[--idx & 3];
-            lastSamples[1] = temp[--idx & 3];
-            lastSamples[0] = temp[--idx & 3];
-            return pos & 0xffffu;
-        }
-
-        // SRCTYPE_POLYPHASE (0) without a table and SRCTYPE_LINEAR (1) both degrade to
-        // LINEAR; anything else (SRCTYPE_NEAREST or undefined) reads the accelerator 1:1
-        // and ignores the ratio, matching DSPHLE's ResampleAudio branch order.
-        if (srcType != 0 && srcType != 1) {
-            for (uint32_t i = 0; i < count; ++i) {
-                out[i] = readSample(i);
-            }
-            if (count >= 4) {
-                std::memcpy(lastSamples, out + count - 4, sizeof(int16_t) * 4);
-            }
-            return pos;
-        }
-
-        std::array<int16_t, 4> temp{};
-        std::memcpy(temp.data(), lastSamples, sizeof(int16_t) * 4);
-        uint32_t idx = 4;
-        uint32_t readSamples = 0;
-        for (uint32_t i = 0; i < count; ++i) {
-            pos += ratio;
-            while (pos >= 0x10000u) {
-                temp[idx++ & 3] = readSample(readSamples++);
-                pos -= 0x10000u;
-            }
-            const uint16_t frac = pos & 0xffffu;
-            if (frac == 0) {
-                out[i] = temp[idx++ & 3];
-                idx += 3;
-            } else {
-                const int32_t s0 = temp[idx++ & 3];
-                const int32_t s1 = temp[idx++ & 3];
-                idx += 2;
-                out[i] = static_cast<int16_t>((s0 * static_cast<uint16_t>(-frac) + s1 * frac) >> 16);
-            }
-        }
-        lastSamples[3] = temp[--idx & 3];
-        lastSamples[2] = temp[--idx & 3];
-        lastSamples[1] = temp[--idx & 3];
-        lastSamples[0] = temp[--idx & 3];
-        return pos & 0xffffu;
+        return AxResampleAudio(std::forward<Reader>(readSample), out, count, lastSamples, pos, ratio, srcType, coeffs);
     }
 
     // `coeffs` is the DROM base; the bank is selected here, per voice, exactly
@@ -1469,6 +1421,7 @@ private:
     uint32_t m_deferredResumeCallbacks = 0;
     bool m_cancelDelivered = false;
     uint32_t m_ucodeCrc = 0;
+    bool m_gcAx = false;  // the configured task runs a GameCube AX microcode (ax_gc.cpp)
     PBLayout m_pbLayout = PBLayout::Unknown;
     AXCommandLayout m_commandLayout = AXCommandLayout::Auto;
     bool m_triedLoadCoeffs = false;

@@ -120,6 +120,8 @@ void InvokeAxTaskCallback(uint32_t callbackOffset, bool passTask) {
 }
 
 std::atomic<uint32_t> g_aramWindowGeneration{1};
+std::atomic<const uint8_t*> g_gcAramHost{nullptr};
+std::atomic<uint32_t> g_gcAramSize{0};
 
 namespace {
 

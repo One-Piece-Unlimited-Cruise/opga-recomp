@@ -183,3 +183,14 @@ PPC_NATIVE_OVERRIDE_VOID(802090C4, ARQPostRequest_HLE_802090c4,
                          (uint32_t request, uint32_t owner, uint32_t type, uint32_t priority, uint32_t source,
                           uint32_t dest, uint32_t length, uint32_t callback),
                          (request, owner, type, priority, source, dest, length, callback));
+
+// Host view of ARAM for the GameCube AX mixer (hle/audio/ax_gc.cpp): the DSP accelerator reads voice samples from it.
+extern "C" uint8_t* OPGA_AramHost(uint32_t* size)
+{
+    if (!EnsureAram()) {
+        if (size) *size = 0;
+        return nullptr;
+    }
+    if (size) *size = g_aramSize;
+    return g_aram;
+}

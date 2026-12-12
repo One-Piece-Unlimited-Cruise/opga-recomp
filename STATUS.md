@@ -50,7 +50,7 @@ its `/*mkw:…*/` origin. None of them is evidence for OPGA.
 | M4 | Boot to `main` (OSInit, `[opga] milestone main`) | done (2026-12-12) |
 | M5 | First GX frame, VI | done (2026-12-12): GX frames presented at 60 FPS (memory-card prompt, publisher logo) |
 | M6 | GameCube controller through PAD (aurora::pad), keyboard / mouse mapping | partly done: PAD on aurora with SDL gamepads and keyboard (Dolphin defaults, `OPGA_PAD_SCRIPT` for tests); mouse mapping open |
-| M7 | Audio: AI / DSP / AX or the game's own mixer, ARAM through aurora AR / ARQ, CRI ADX streams | open |
+| M7 | Audio: AI / DSP / AX or the game's own mixer, ARAM through aurora AR / ARQ, CRI ADX streams | first sound (2026-12-12): GameCube AX microcode HLE (`hle/audio/ax_gc.cpp`); menu sounds, the opening movie's audio and the title music reach the host |
 | M8 | Memory-card saves through CARD (aurora::card) | open |
 | M9 | Sofdec movies (`movie/*.sfd`), title screen, a battle | open |
 | M10 | Launcher: GameCube disc check and extraction (no partitions), memory card instead of NAND / SYSCONF | open |
@@ -290,6 +290,24 @@ stopped on "MMIO read blocked (non-GPU)" at `0xCC003024`. Correction (later the 
   code mounted slot A and found no save (`CARDOpen` -> -4). Per frame: 39 `GXBegin` fans of 4 vertices and 2 display
   lists.
 
+### Audio: GameCube AX microcode
+
+`hle/audio/ax_gc.cpp` runs the command lists of GOQEAF's DSP microcode (hash 0x4e8a8b21, Dolphin's `AXUCode`)
+instead of the Wii AX mixer: 5 ms frames of 160 samples at 32 kHz, nine buses (main / AUX A / AUX B, L R S), the
+GameCube command set (0x00 SETUP .. 0x13 SEND_AUX_AND_MIX, `CMD_MORE` included), the 0xBC-byte parameter block
+without `lpf`, the old mixer-control bits, the signed volume envelope and per-millisecond PB updates. The DSP
+accelerator (`AcceleratorT`, now shared with the Wii path) reads voice samples from aurora's ARAM
+(`OPGA_AramHost` in `hle/opga/ar.cpp`). `ax_mix.cpp` switches to this path when the task's microcode hashes to
+0x4e8a8b21 and answers each list with a yield mail, as before.
+
+Run (scripted LEFT, A, START, A, START, A; `OPGA_AUDIO_DUMP`): 49 s of 32 kHz stereo reach the host
+(`build/logs/opga_audio.wav`): menu sounds at 8 s and 20 s (ADPCM, peak 9093); the opening movie's audio from about 33 s
+(after START at 30 s) (a PCM16 voice pair, ratio 0x17FA0); after A at 34 s skips the movie, the title music streamed from
+`oga_bgm.afs` (another PCM16 pair, ratio 0x18000; RMS 2700-8200 to the end). L and R are identical in every frame
+(the game's voices are mixed equally to both sides). `OPGA_TRACE_AX=1` prints each new command-list shape, the running
+voices and a per-second line (frames, parameter blocks, voice-milliseconds, output peak); there is no "unknown AX
+command" any more.
+
 ### Controller input (PAD)
 
 `hle/opga/pad.cpp` replaces GOQEAF's `PADInit` 80205C2C, `PADRead` 80205D7C, `PADControlMotor` 8020607C, `PADReset`
@@ -308,18 +326,17 @@ starts on NO; A on NO checks the card again ("Checking Memory Card in Slot A ...
 
 ## Current blocker
 
-None that stops the run. With no save, LEFT then A at the memory-card prompt cancels the load, and after START and A
-the publisher logo follows; what
-follows the logo is not checked yet. Audio is silent: the AX mixer stops at the first GameCube AX command (0x8176).
+None that stops the run. Sound plays; whether it plays at the right pitch and without gaps has only been checked by
+level and timing, not by ear.
 
 ## Next steps
 
 1. Play on past the logos with scripted input and note the next screens and any stall.
 2. GX display lists: `GXBeginDisplayList` / `GXEndDisplayList` are not in GOQEAF; check that the runtime's display-list
    HLEs do not depend on them, and check the remaining GX TODO rows against GOQEAF's `__GXData` layout.
-3. Audio output: the sound driver's `0xBABE` command-list mails already reach the AX mixer (`ax_mix.cpp` `HandleMail`),
-   which stops on the first GameCube command it does not know (log: "unknown AX command 0x8176"). Teach it the GameCube
-   AX microcode 0x4e8a8b21 (command set, PB layout without `lpf`, mixer-control bits); then CRI ADX.
+3. Audio by ear: listen to `build/logs/opga_audio.wav` (pitch, gaps); find out why the output is mono (both voices of a
+   stream pair mix equally to L and R: a sound-mode setting, or PB updates); the initial time delay (`itd`) is not
+   implemented.
 4. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
    resolve the remaining OS / VI / DVD / GX / AX TODO rows (one `opga-recomp` rebind batch per library,
    `rebind_overrides.tsv` rows citing GOQEAF instructions).

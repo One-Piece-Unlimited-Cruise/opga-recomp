@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <cstring>
 #include <type_traits>
+#include <utility>
 
 namespace AxDspHle {
 
@@ -201,7 +202,17 @@ uint8_t ReadAramByteSlow(uint32_t addr);
 
 bool ResolveAramWindow(uint32_t addr, AramWindow& window);
 
+// GameCube AX (hle/audio/ax_gc.cpp): the DSP accelerator reads real ARAM, aurora's host buffer, instead of the Wii's
+// MEM1 / MEM2 aliases. Set while a GameCube AX microcode is configured; null otherwise.
+extern std::atomic<const uint8_t*> g_gcAramHost;
+extern std::atomic<uint32_t> g_gcAramSize;
+
 inline uint8_t ReadAramByte(uint32_t addr) {
+    if (const uint8_t* gcAram = g_gcAramHost.load(std::memory_order_relaxed)) {
+        // Wraps like Dolphin's ARAM mask (ARAM is a power-of-two 16 MiB).
+        const uint32_t size = g_gcAramSize.load(std::memory_order_relaxed);
+        return size != 0 ? gcAram[addr & (size - 1u)] : 0;
+    }
     static thread_local AramWindow window{};
     if (addr >= window.begin && addr < window.end &&
         window.generation == g_aramWindowGeneration.load(std::memory_order_relaxed)) {
@@ -521,9 +532,92 @@ void WriteGuestS32Buffer(uint32_t addr, const int* src, size_t count);
 
 void ReadGuestS32Buffer(uint32_t addr, int* dst, size_t count);
 
-class Accelerator {
+// DSPHLE's ResampleAudio: polyphase with the DROM coefficient bank, else linear, else 1:1. Shared by the Wii and the
+// GameCube AX mixers.
+template <typename Reader>
+inline uint32_t AxResampleAudio(Reader&& readSample, int16_t* out, uint32_t count, int16_t* lastSamples,
+                                uint32_t pos, uint32_t ratio, uint16_t srcType, const int16_t* coeffs = nullptr) {
+    if (coeffs && srcType == 0) {
+        std::array<int16_t, 4> temp{};
+        std::memcpy(temp.data(), lastSamples, sizeof(int16_t) * 4);
+        uint32_t idx = 4;
+        uint32_t readSamples = 0;
+        for (uint32_t i = 0; i < count; ++i) {
+            pos += ratio;
+            while (pos >= 0x10000u) {
+                temp[idx++ & 3] = readSample(readSamples++);
+                pos -= 0x10000u;
+            }
+
+            const uint16_t fracIndex = static_cast<uint16_t>(((pos & 0xffffu) >> 9) << 2);
+            const int16_t* c = coeffs + fracIndex;
+            const int64_t t0 = temp[idx++ & 3];
+            const int64_t t1 = temp[idx++ & 3];
+            const int64_t t2 = temp[idx++ & 3];
+            const int64_t t3 = temp[idx++ & 3];
+            out[i] = ClampS16((t0 * c[0] + t1 * c[1] + t2 * c[2] + t3 * c[3]) >> 15);
+        }
+        lastSamples[3] = temp[--idx & 3];
+        lastSamples[2] = temp[--idx & 3];
+        lastSamples[1] = temp[--idx & 3];
+        lastSamples[0] = temp[--idx & 3];
+        return pos & 0xffffu;
+    }
+
+    // SRCTYPE_POLYPHASE (0) without a table and SRCTYPE_LINEAR (1) both degrade to
+    // LINEAR; anything else (SRCTYPE_NEAREST or undefined) reads the accelerator 1:1
+    // and ignores the ratio, matching DSPHLE's ResampleAudio branch order.
+    if (srcType != 0 && srcType != 1) {
+        for (uint32_t i = 0; i < count; ++i) {
+            out[i] = readSample(i);
+        }
+        if (count >= 4) {
+            std::memcpy(lastSamples, out + count - 4, sizeof(int16_t) * 4);
+        }
+        return pos;
+    }
+
+    std::array<int16_t, 4> temp{};
+    std::memcpy(temp.data(), lastSamples, sizeof(int16_t) * 4);
+    uint32_t idx = 4;
+    uint32_t readSamples = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        pos += ratio;
+        while (pos >= 0x10000u) {
+            temp[idx++ & 3] = readSample(readSamples++);
+            pos -= 0x10000u;
+        }
+        const uint16_t frac = pos & 0xffffu;
+        if (frac == 0) {
+            out[i] = temp[idx++ & 3];
+            idx += 3;
+        } else {
+            const int32_t s0 = temp[idx++ & 3];
+            const int32_t s1 = temp[idx++ & 3];
+            idx += 2;
+            out[i] = static_cast<int16_t>((s0 * static_cast<uint16_t>(-frac) + s1 * frac) >> 16);
+        }
+    }
+    lastSamples[3] = temp[--idx & 3];
+    lastSamples[2] = temp[--idx & 3];
+    lastSamples[1] = temp[--idx & 3];
+    lastSamples[0] = temp[--idx & 3];
+    return pos & 0xffffu;
+}
+
+template <typename PB, typename = void>
+struct PbHasLoopCounter : std::false_type {};
+template <typename PB>
+struct PbHasLoopCounter<PB, std::void_t<decltype(std::declval<PB&>().loop_counter)>> : std::true_type {};
+template <typename PB>
+constexpr bool kPbHasLoopCounter = PbHasLoopCounter<PB>::value;
+
+// The DSP accelerator over one parameter block. PB is AXPBWii or the GameCube AXPBGC: both carry audio_addr, adpcm,
+// adpcm_loop_info, is_stream and running under the same names.
+template <typename PB>
+class AcceleratorT {
 public:
-    void Setup(AXPBWii* pb) {
+    void Setup(PB* pb) {
         m_pb = pb;
         m_start = Hilo(pb->audio_addr.loop_addr_hi, pb->audio_addr.loop_addr_lo) & 0x3fffffffu;
         m_end = Hilo(pb->audio_addr.end_addr_hi, pb->audio_addr.end_addr_lo) & 0x3fffffffu;
@@ -594,6 +688,10 @@ public:
                     SetYn2(static_cast<int16_t>(m_pb->adpcm_loop_info.yn2));
                 } else {
                     SetYn2(m_yn2);
+                    // GameCube AX counts the loops of a stream voice (AXPBGC.loop_counter); the Wii PB has no counter.
+                    if constexpr (kPbHasLoopCounter<PB>) {
+                        ++m_pb->loop_counter;
+                    }
                 }
             } else {
                 m_pb->running = 0;
@@ -637,7 +735,7 @@ private:
         return 0;
     }
 
-    AXPBWii* m_pb = nullptr;
+    PB* m_pb = nullptr;
     uint32_t m_start = 0;
     uint32_t m_end = 0;
     uint32_t m_current = 0;
@@ -648,5 +746,7 @@ private:
     uint16_t m_pred_scale = 0;
     bool m_reads_stopped = false;
 };
+
+using Accelerator = AcceleratorT<AXPBWii>;
 
 }
