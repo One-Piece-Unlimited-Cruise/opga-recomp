@@ -108,14 +108,15 @@ public:
 };
 
 // OPUA diagnostics (runtime/src/hle/opga/milestones.cpp): with OPGA_TRACE_NATIVE=1 every native call is counted by
-// its guest call site (LR) and the hottest sites are printed once per second.
+// its guest call site (LR) and the hottest sites are printed once per second; when no frame is copied for three
+// seconds, the next native call also prints the calling guest thread's stack backchain (r1).
 extern "C" bool g_opgaTraceNative;
-extern "C" void OpgaNativeHit(uint32_t lr);
+extern "C" void OpgaNativeHit(uint32_t lr, uint32_t sp);
 
 template <auto Target>
 struct AbiRawCpuThunk {
     static void Invoke(CpuContext* cpu) {
-        if (g_opgaTraceNative) OpgaNativeHit(cpu->lr);
+        if (g_opgaTraceNative) OpgaNativeHit(cpu->lr, cpu->gpr[1]);
         if constexpr (std::is_invocable_v<decltype(Target), CpuContext*>) {
             (void)Target(cpu);
         } else {

@@ -185,29 +185,56 @@ stopped on "MMIO read blocked (non-GPU)" at `0xCC003024`. Correction (later the 
 - Run: the log shows `ARAM: 16 MiB at host ...`, and the boot passes `ARInit`. No ARAM transfer has run yet: the boot
   stops first (see below).
 
+### Audio, first step (AI / DSP layer)
+
+- GOQEAF has no AX library: its sound driver is a MusyX-style `hw*` / `sal*` layer that builds AX command lists for the
+  GameCube AX DSP microcode itself (hash 0x4e8a8b21, Dolphin's `AXUCode`: no `lpf` in the 0xBC-byte parameter block, no
+  compressor command, old mixer-control bits). Music and voices go through CRI ADX/GC.
+- `sdk_names.tsv`: `AIRegisterDMACallback` 80206AD8, `AIStartDMA` 80206BA4, the AI stream getters / setters
+  (80206C94..80206EC4) and `DSPCheckMailToDSP` / `DSPCheckMailFromDSP` / `DSPReadMailFromDSP` / `DSPSendMailToDSP`
+  (80209310..80209348); the runtime's AI and DSP mail HLEs are bound to them.
+- `rebind_overrides.tsv`: the AI globals (init flag, callback busy, stack switch, DMA callback; r13-0x7368..-0x7374)
+  and the DSP task-list globals (r13-0x72E8, -0x72E0..-0x72CC). `hle/audio/audio.cpp` has no `OPGA_TODO` left; the AX
+  mixer's own MKWii task constants (`kAxDspTask*`, `kAx*Callback`) stay until the GameCube AX path is ported.
+- `hle/opga/musyx.cpp` replaces `salInitDsp` 8024F384: same task, `DSPInit` / `DSPAddTask`, then the task's init
+  callback 8024F1F4 is delivered where the DSP's init interrupt lands (after the flag clear, interrupts on), because
+  the translated spin at 8024F418 has no point where the runtime could deliver it.
+- `include/hle/gc_vi_regs.h`: 16-bit reads of the VI DTV status register 0xCC00206E return 0 (NTSC-U retail: ANSI
+  font, no component cable). The OS font code (`OSGetFontEncode` 801F9994 and two siblings) reads it inline.
+  `opga_memory_access_tests gc-vi` covers it.
+- `OPGA_TRACE_NATIVE=1` now also prints the guest stack backchain of the next native call after 3 s without a frame
+  (`[opga] stall backchain`).
+- check-bindings 123/123. Run: past `AIStartDMA`, `salInitDsp` and `CARDInit`; the first ARAM transfer runs
+  (`ARQPostRequest` MEM1->ARAM 0x500 bytes to ARAM 0x4000). The AI DMA callback 8024F150 has not been seen yet.
+
 ## Current blocker
 
-After `ARInit`, the game's system init (`8024B984`) calls the sound driver's init `8024DA3C`, which stops after 2 s on
-an MMIO read of 0xCC005036 (lr 8024DAD4; "MMIO read blocked (non-GPU)"). 0xCC005030-0xCC005036 are the audio DMA
-registers, not ARAM: the read is in `80206BA4` (sets bit 0x8000 of 0xCC005036, likely `AIStartDMA`), called by
-`8024F338`; `AIInitDMA` 80206B1C (called from `8024F26C`) reads 0xCC005030 / 0x5032 / 0x5036. The audio layer comes next.
+The run no longer crashes; it lasts the full 20 s but stops making frames after the first `GXCopyDisp`. The main thread
+(`8007F018` -> `80252FB0` -> `80299D08` -> `8029B38C`) waits for a CRI ADXF file read: `while (status != 3)
+{ ADXM_ExecMain 802A7CA0; 8029B5C8; 8029B590; }`, about 3 million lock / unlock rounds per second (`OSSetThreadPriority`
+801FD48C). No disc read has been issued (`[opga] dvd read` never appears). The read is driven by CRI's ADX threads
+(VSync thread priority 8 and its servers), which wake on the VI retrace interrupt. The runtime delivers VI retraces,
+alarms and audio DMA only when the scheduler goes idle or at GX calls, and this loop does neither, so the ADX threads
+never run. Interrupts need a delivery point while a thread busy-waits: for example when the game re-enables
+interrupts (`OSRestoreInterrupts` 801FA260 / `OSEnableInterrupts` 801FA24C, both still translated), or at the
+scheduler's reschedule.
 
 ## Next steps
 
-1. Audio: the AX / AI / DSP globals in `hle/audio/` (`ax_internal.h`, `audio.cpp`, `ax_mix.cpp`, `ax_effects.cpp`) are
-   still MKWii addresses; find out what GOQEAF's sound path is (CRI ADX on AX, or the game's own; the driver init is
-   8024DA3C) before porting them. The first ARAM transfers will show in the run log once the sound init runs.
-2. Continue the GX port: display lists (`GXBeginDisplayList` / `GXEndDisplayList` HLEs still use the RVL DL FIFO
+1. Interrupt delivery during busy-waits (see "Current blocker"), so CRI's ADX threads and the AI DMA callback run.
+2. Audio output: teach the AX mixer (`ax_mix.cpp`) the GameCube AX microcode 0x4e8a8b21 (command set, PB layout
+   without `lpf`, mixer-control bits) and route the sound driver's `0xBABE` command-list mails to it; then CRI ADX.
+3. Continue the GX port: display lists (`GXBeginDisplayList` / `GXEndDisplayList` HLEs still use the RVL DL FIFO
    globals), then the first presented frame.
-3. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
+4. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
    resolve the remaining OS / VI / DVD / GX / AX TODO rows (one `opga-recomp` rebind batch per library,
    `rebind_overrides.tsv` rows citing GOQEAF instructions).
-4. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
-5. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
-6. Port the input layer: `hle/input/pad.cpp` routes PADRead to aurora's PAD (aurora::pad), with the keyboard / mouse
+5. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
+6. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
+7. Port the input layer: `hle/input/pad.cpp` routes PADRead to aurora's PAD (aurora::pad), with the keyboard / mouse
    bindings of `input_bindings` mapped to the GameCube controller.
-7. Port saves: CARD HLE onto aurora::card (GCI folder per game under the user data folder).
-8. The launcher (Windows, Linux, macOS) still validates and extracts a Wii disc into `assets/DATA`; teach it the
+8. Port saves: CARD HLE onto aurora::card (GCI folder per game under the user data folder).
+9. The launcher (Windows, Linux, macOS) still validates and extracts a Wii disc into `assets/DATA`; teach it the
    GameCube layout and drop the SYSCONF / NAND steps.
 
 ## Temporary debug edits

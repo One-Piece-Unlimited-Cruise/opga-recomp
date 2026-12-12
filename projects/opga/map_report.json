@@ -11,11 +11,11 @@
   ],
   "starts": 10963,
   "thunkRunSeeds": 258,
-  "named": 569,
+  "named": 582,
   "bySrc": {
     "pattern": 36,
     "fixed": 4,
-    "manual": 24,
+    "manual": 37,
     "dsy": 505
   },
   "sdkNamed": 505,

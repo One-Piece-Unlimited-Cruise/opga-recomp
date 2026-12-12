@@ -23,3 +23,16 @@
 802075d8	ARGetBaseAddress	li r3,0x4000; blr
 802075e0	ARGetSize	lwz r3,-0x7334(r13); blr (__AR_Size, written by __ARChecksize 80207690)
 80208f84	__ARQCallbackHack	blr only; the no-op ARQ callback
+80206ad8	AIRegisterDMACallback	swaps r13-0x7374 (__AID_Callback) inside OSDisableInterrupts / OSRestoreInterrupts and returns the old one; salInitAi 8024f26c passes 8024f150
+80206ba4	AIStartDMA	lis r3,0xCC00; addi r3,r3,0x5000; lhz 0x36; ori 0x8000; sth 0x36; blr (sets the AI DMA enable bit); sole caller 8024f338
+80206c94	AIGetStreamPlayState	lwz 0xCC006C00; rlwinm r3,r0,0,31,31 (AICR bit 0)
+80206d84	AIGetDSPSampleRate	lwz 0xCC006C00; rlwinm 26,31,31; xori 1 (AICR bit 6 ^ 1)
+80206e6c	AIGetStreamSampleRate	lwz 0xCC006C00; rlwinm 31,31,31 (AICR bit 1)
+80206e7c	AISetStreamVolLeft	read-modify-write of the low byte of 0xCC006C04
+80206e98	AIGetStreamVolLeft	lwz 0xCC006C04; low byte
+80206ea8	AISetStreamVolRight	read-modify-write of byte 2 (bits 8-15) of 0xCC006C04
+80206ec4	AIGetStreamVolRight	lwz 0xCC006C04; rlwinm 24,24,31 (bits 8-15)
+80209310	DSPCheckMailToDSP	lhz 0xCC005000; rlwinm 17,31,31 (bit 15)
+80209320	DSPCheckMailFromDSP	lhz 0xCC005004; rlwinm 17,31,31 (bit 15)
+80209330	DSPReadMailFromDSP	lhz 0xCC005004 and 0xCC005006; rlwimi into one word
+80209348	DSPSendMailToDSP	sth high half to 0xCC005000, low half to 0xCC005002

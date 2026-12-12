@@ -39,3 +39,14 @@
 80386BB8	803F89A4	PreCB = r13-0x73FC (VISetPreRetraceCallback 80202fb8)
 80386BB4	803F89A8	PostCB = r13-0x73F8 (VISetPostRetraceCallback 80202ffc)
 80386BC0	803F899C	retraceQueue = r13-0x7404: VIWaitForRetrace OSSleepThread on it (802037bc); __VIRetraceHandler OSWakeupThread
+80386448	803F8A38	__AI_init_flag = r13-0x7368: AIInit 80206ed4 returns when it is 1 and sets it to 1 at the end
+8038644C	803F8A3C	__AID_Active (callback busy) = r13-0x7364: __AIDHandler 802070bc runs the DMA callback only while it is 0, sets 1 around the call, clears it after
+8038647C	803F8A30	__AI_CallbackStackSwitch flag = r13-0x7370: AIInit stores its argument there; __AIDHandler calls __AICallbackStackSwitch 80207168 when it is nonzero
+80386480	803F8A2C	__AID_Callback = r13-0x7374: AIRegisterDMACallback 80206ad8 swaps it (lwz/stw -0x7374(r13) at 80206af0/80206af8); AIInit clears it; __AIDHandler calls it
+80386608	803F8AB8	__DSP_init_flag = r13-0x72E8: DSPInit 8020935c returns when it is 1 (lwz 80209388) and sets it to 1 (stw 80209404)
+80386610	803F8AC0	__DSP_rude_task_pending = r13-0x72E0: __DSPHandler 802094e0 tests it in its mail 0xDCD10002 branch (lwz 802095d4) and clears it (stw 80209610)
+80386614	803F8AC4	__DSP_rude_task = r13-0x72DC: __DSPHandler compares it with the current task (lwz 802095e0) and clears it (stw 8020960c)
+80386618	803F8AC8	__DSP_tmp_task = r13-0x72D8: DSPInit clears it (stw 802093f4); no other access in the DSP library
+8038661C	803F8ACC	__DSP_last_task = r13-0x72D4 (runtime kDspCurrentTaskAddr, used as the list tail): __DSP_insert_task 80209c30 appends after it and stores the new tail (80209cb0 / 80209cc8)
+80386620	803F8AD0	__DSP_first_task = r13-0x72D0: __DSP_insert_task tests it (80209c30) and sets first = last = current for the first task (80209c48); DSPAddTask 80209420 boots the task when it is first (80209460)
+80386624	803F8AD4	__DSP_curr_task = r13-0x72CC (runtime kDspRunningTaskAddr): __DSP_insert_task sets it for the first task (80209c3c); __DSPHandler reads it on every mail (80209530)

@@ -1,5 +1,6 @@
 #include "memory.h"
 #include "hle/gc_di_regs.h"
+#include "hle/gc_vi_regs.h"
 #include "hle/hollywood_gpio.h"
 
 #include <algorithm>
@@ -618,6 +619,9 @@ uint8_t MemoryInline::Read8Slow(uint32_t addr) {
 
 uint16_t MemoryInline::Read16Slow(uint32_t addr) {
     if (IsMmioAddress(addr)) {
+        if (uint16_t value = 0; GcViRegs_Read16(addr, value)) {
+            return value;
+        }
         ThrowMmioReadBlocked(addr, sizeof(uint16_t));
     }
     ResolveDeferredReads(addr, sizeof(uint16_t));

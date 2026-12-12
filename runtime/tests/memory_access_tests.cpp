@@ -318,13 +318,24 @@ void TestGameCubeDiRegisters() {
     Require(blocked, "an MMIO read outside the DI registers was answered");
 }
 
+void TestGameCubeViDtvStatus() {
+    Require(Memory::Read16(0xCC00206Eu) == 0u, "VI DTV status was not the NTSC-U retail value 0");
+    bool blocked = false;
+    try {
+        (void)Memory::Read16(0xCC00206Cu);  // VICLK: not answered
+    } catch (const Memory::AccessViolation&) {
+        blocked = true;
+    }
+    Require(blocked, "a VI register other than the DTV status was answered");
+}
+
 int main(int argc, char** argv) {
     try {
         Memory::Init(TestConfig());
         const std::string_view selection = argc > 1 ? argv[1] : "all";
         Require(selection == "all" || selection == "ranges" || selection == "single-loads" ||
-                    selection == "deferred-endpoint" || selection == "gc-di",
-                "expected all, ranges, single-loads, deferred-endpoint or gc-di");
+                    selection == "deferred-endpoint" || selection == "gc-di" || selection == "gc-vi",
+                "expected all, ranges, single-loads, deferred-endpoint, gc-di or gc-vi");
         if (selection == "all" || selection == "ranges") {
             TestRanges();
             TestWritableRanges();
@@ -334,6 +345,7 @@ int main(int argc, char** argv) {
         if (selection == "all" || selection == "deferred-endpoint") TestDeferredEndpoint();
         if (selection == "all" || selection == "single-loads") TestSingleLoads();
         if (selection == "all" || selection == "gc-di") TestGameCubeDiRegisters();
+        if (selection == "all" || selection == "gc-vi") TestGameCubeViDtvStatus();
         Memory::Reset();
         return 0;
     } catch (const std::exception& error) {

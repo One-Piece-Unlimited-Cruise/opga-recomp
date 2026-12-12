@@ -21,10 +21,10 @@ namespace {
 constexpr uint32_t kDefaultSampleRate = 32000u;
 constexpr uint32_t kAudioChannels = 2u;
 constexpr uint32_t kBytesPerSample = 2u;
-const uint32_t kAIInitializedAddr = OPGA_TODO(MKW_GADDR, 80386448);
-const uint32_t kAICallbackBusyAddr = OPGA_TODO(MKW_GADDR, 8038644C);
-const uint32_t kAICallbackStackSwitchAddr = OPGA_TODO(MKW_GADDR, 8038647C);
-const uint32_t kAIDmaCallbackAddr = OPGA_TODO(MKW_GADDR, 80386480);
+const uint32_t kAIInitializedAddr = MKW_GADDR(803F8A38 /*mkw:80386448*/);
+const uint32_t kAICallbackBusyAddr = MKW_GADDR(803F8A3C /*mkw:8038644C*/);
+const uint32_t kAICallbackStackSwitchAddr = MKW_GADDR(803F8A30 /*mkw:8038647C*/);
+const uint32_t kAIDmaCallbackAddr = MKW_GADDR(803F8A2C /*mkw:80386480*/);
 
 // Max completed 3 ms DMA blocks delivered per tick. Draining several at once catches up
 // backlog from a long frame without letting a large stall spiral into an unbounded loop.
@@ -264,7 +264,7 @@ extern "C" uint32_t AIRegisterDMACallback_80123f88(uint32_t callback)
     }
     return old_callback;
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 80123F88, AIRegisterDMACallback_80123f88, uint32_t, (uint32_t callback), (callback));
+PPC_NATIVE_OVERRIDE(80206AD8 /*mkw:80123F88*/, AIRegisterDMACallback_80123f88, uint32_t, (uint32_t callback), (callback));
 
 // AIStartDMA toggles the AI DMA control register on hardware. Keep the guest-visible
 // DMA state here and let the VI tick advance the hardware boundary.
@@ -282,7 +282,7 @@ extern "C" void AIStartDMA_80124048()
     }
 }
 
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80124048, AIStartDMA_80124048, (), ());
+PPC_NATIVE_OVERRIDE_VOID(80206BA4 /*mkw:80124048*/, AIStartDMA_80124048, (), ());
 
 // AIStopDMA counterpart (MKWii never stops AI DMA, so upstream has no binding; OPUA's registration is in
 // the OPUA recomp's hle/opua/sound_opua.cpp): stop delivering DMA blocks and their callbacks.
@@ -319,13 +319,13 @@ extern "C" uint32_t AIGetDSPSampleRate_8012409c()
     // SDK AIGetDSPSampleRate returns AIDFR^1: 0 for 32 kHz, 1 for 48 kHz.
     return (g_ai.sampleRate == 48000u) ? 1u : 0u;
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 8012409C, AIGetDSPSampleRate_8012409c, uint32_t, (), ());
+PPC_NATIVE_OVERRIDE(80206D84 /*mkw:8012409C*/, AIGetDSPSampleRate_8012409c, uint32_t, (), ());
 
 extern "C" void DSPSendMailToDSP_8015d430(uint32_t mail)
 {
     AxDspHle::SendMailToDSP(mail);
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8015D430, DSPSendMailToDSP_8015d430, (uint32_t mail), (mail));
+PPC_NATIVE_OVERRIDE_VOID(80209348 /*mkw:8015D430*/, DSPSendMailToDSP_8015d430, (uint32_t mail), (mail));
 
 extern "C" void SoundPlayerSetVolume_800a35e0(uint32_t soundPlayer, float volume)
 {
@@ -339,19 +339,19 @@ extern "C" uint32_t DSPCheckMailToDSP_8015d3fc()
 {
     return AxDspHle::CheckMailToDSP();
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 8015D3FC, DSPCheckMailToDSP_8015d3fc, uint32_t, (), ());
+PPC_NATIVE_OVERRIDE(80209310 /*mkw:8015D3FC*/, DSPCheckMailToDSP_8015d3fc, uint32_t, (), ());
 
 extern "C" uint32_t DSPCheckMailFromDSP_8015d40c()
 {
     return AxDspHle::CheckMailFromDSP();
 }
-OPGA_UNBOUND(REGISTER_NATIVE_FUNCTION, 0x8015D40C, DSPCheckMailFromDSP_8015d40c);
+REGISTER_NATIVE_FUNCTION(0x80209320 /*mkw:8015D40C*/, DSPCheckMailFromDSP_8015d40c);
 
 extern "C" uint32_t DSPReadMailFromDSP_8015d41c()
 {
     return AxDspHle::ReadMailFromDSP();
 }
-OPGA_UNBOUND(REGISTER_NATIVE_FUNCTION, 0x8015D41C, DSPReadMailFromDSP_8015d41c);
+REGISTER_NATIVE_FUNCTION(0x80209330 /*mkw:8015D41C*/, DSPReadMailFromDSP_8015d41c);
 
 extern "C" uint32_t DSPAssertTask_8015d57c(uint32_t taskPtr)
 {

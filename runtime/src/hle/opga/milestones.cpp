@@ -11,6 +11,7 @@
 // Switch: OPGA_HLE_STATUS=0 stops the status thread; the milestone lines stay (opga_hle_switch.h).
 #include "hle/opga/milestones.h"
 #include "hle/opga/opga_hle_switch.h"
+#include "memory.h"
 
 #include <atomic>
 #include <chrono>
@@ -25,6 +26,7 @@ extern "C" bool g_opgaTraceNative = false;
 
 namespace {
 std::atomic<uint64_t> g_copyDisp{0};
+std::atomic<bool> g_backchainRequested{false};
 
 // Native-call site histogram (racy by design: diagnostics only).
 constexpr uint32_t kSites = 4096;
@@ -54,8 +56,13 @@ void StatusThread() {
                      static_cast<long long>(t.count()), static_cast<unsigned long long>(copies),
                      static_cast<unsigned long long>(copies - lastCopies));
         std::fflush(stderr);
+        static int stalledSeconds = 0;
+        stalledSeconds = copies == lastCopies ? stalledSeconds + 1 : 0;
         lastCopies = copies;
-        if (g_opgaTraceNative) PrintHotSites();
+        if (g_opgaTraceNative) {
+            PrintHotSites();
+            if (stalledSeconds == 3) g_backchainRequested.store(true, std::memory_order_relaxed);
+        }
     }
 }
 } // namespace
@@ -88,7 +95,22 @@ const bool g_traceFromBoot = [] {
 }();
 } // namespace
 
-extern "C" void OpgaNativeHit(uint32_t lr) {
+extern "C" void OpgaNativeHit(uint32_t lr, uint32_t sp) {
+    if (g_backchainRequested.load(std::memory_order_relaxed) && g_backchainRequested.exchange(false)) {
+        // Stall diagnostics: the guest stack backchain of whichever thread makes the next native call.
+        std::fprintf(stderr, "[opga] stall backchain: lr=0x%08X sp=0x%08X\n", lr, sp);
+        uint32_t frame = sp;
+        for (int depth = 0; depth < 24; ++depth) {
+            uint32_t prev = 0, savedLr = 0;
+            if (!Memory::TryRead32(frame, prev) || prev == 0 || prev == 0xFFFFFFFFu ||
+                !Memory::TryRead32(prev + 4u, savedLr)) {
+                break;
+            }
+            std::fprintf(stderr, "[opga]   #%d sp=0x%08X lr=0x%08X\n", depth, prev, savedLr);
+            frame = prev;
+        }
+        std::fflush(stderr);
+    }
     const uint32_t i = (lr >> 2) & (kSites - 1);
     g_siteLr[i] = lr;
     ++g_siteHits[i];
