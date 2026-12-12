@@ -97,13 +97,8 @@ extern "C" void GX__SetTevColor_80171e10(uint32_t id, uint32_t cp) {
 }
 PPC_NATIVE_OVERRIDE_VOID(802160CC /*mkw:80171E10*/, GX__SetTevColor_80171e10, (uint32_t id, uint32_t cp), (id, cp));
 
-extern "C" void GX__SetTevColorS10_80171e70(uint32_t id, uint32_t cp) {
-    if (!TevRegOk(id)) return;
-    const uint8_t* p=Memory::GetPointer(cp, 8); GXColorS10 c;
-    c.r=(p[0]<<8)|p[1]; c.g=(p[2]<<8)|p[3]; c.b=(p[4]<<8)|p[5]; c.a=(p[6]<<8)|p[7];
-    GxWorker::Run([id, c] { GXSetTevColorS10((GXTevRegID)id, c); });
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80171E70, GX__SetTevColorS10_80171e70, (uint32_t id, uint32_t cp), (id, cp));
+// No GXSetTevColorS10 HLE: GOQEAF does not link it (GXSetTevColor 802160CC ends with blr at 80216128 and
+// GXSetTevKColor starts at 8021612C).
 
 extern "C" void GX__SetTevKColor_80171ed4(uint32_t id, uint32_t cp) {
     if (!TevKColorOk(id)) return;

@@ -134,7 +134,5 @@ extern "C" void GX__SetDirtyState_8016ee78() {
 }
 PPC_NATIVE_OVERRIDE_VOID(802138F4 /*mkw:8016EE78*/, GX__SetDirtyState_8016ee78, (), ());
 
-extern "C" void GX__ResetWriteGatherPipe_8016e6b0() {
-    // WPAR reset - not needed on host
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016E6B0, GX__ResetWriteGatherPipe_8016e6b0, (), ());
+// No GXResetWriteGatherPipe HLE: GOQEAF does not link it (GXFlush ends with blr at 80213118 and __GXAbort starts
+// at 8021311C).

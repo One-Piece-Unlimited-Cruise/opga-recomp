@@ -66,9 +66,13 @@ constexpr uint32_t kGXDataSize = 0x5B0u;
 constexpr uint32_t GxDataOffset(uint32_t rvlOffset) { return rvlOffset < 0x80u ? rvlOffset : rvlOffset - 0x50u; }
 static_assert(GxDataOffset(0x5FCu) == 0x5ACu && GxDataOffset(0x108u) == 0xB8u && GxDataOffset(0x7Cu) == 0x7Cu);
 const uint32_t kGXDataPtrAddr = MKW_GADDR(803FD698 /*mkw:803886C8*/);
-const uint32_t kDlFifoAddr = OPGA_TODO(MKW_GADDR, 80344090);
-const uint32_t kDlWritePtrAddr = OPGA_TODO(MKW_GADDR, 803440A4);
-const uint32_t kDlCountAddr = OPGA_TODO(MKW_GADDR, 803440AC);
+// The RVL GXBeginDisplayList's static display-list FIFO object (MKWii 0x80344090: base, write pointer +0x14, count
+// +0x1C, wrap flag +0x20) has no GOQEAF counterpart: GOQEAF does not link GXBeginDisplayList / GXEndDisplayList
+// (GXSetFieldMode blr at 80216BD8, GXCallDisplayList at 80216BDC; GXInit 80210A48 is the only store to
+// __GXData+0x5A8 inDispList), so g_dlRecordState never becomes active and these addresses are never written.
+constexpr uint32_t kDlFifoAddr = 0;
+constexpr uint32_t kDlWritePtrAddr = 0;
+constexpr uint32_t kDlCountAddr = 0;
 constexpr uint32_t kDlWrapFlagOffset = 0x20;
 constexpr uint32_t kMaxTluts = 20;
 const uint32_t kGxDrawDoneFlagAddr = MKW_GADDR(803F8B30 /*mkw:803867D8*/);
@@ -308,7 +312,7 @@ extern GxDisplayListState g_dlRecordState;
 
 inline bool IsDisplayListActive() noexcept { return g_dlRecordState.active; }
 
-// Mirrors GX__BeginDisplayList_80172e00's guest-side initialization.
+// Starts the shadow cursor for a display list at listAddr (GXInit passes (0, 0), which leaves recording off).
 void BeginDisplayListRecording(uint32_t listAddr, uint32_t sizeBytes);
 // Flushes the shadow cursor/count back into guest memory and stops recording.
 void EndDisplayListRecording();

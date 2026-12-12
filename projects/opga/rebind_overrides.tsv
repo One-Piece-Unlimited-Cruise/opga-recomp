@@ -50,3 +50,165 @@
 8038661C	803F8ACC	__DSP_last_task = r13-0x72D4 (runtime kDspCurrentTaskAddr, used as the list tail): __DSP_insert_task 80209c30 appends after it and stores the new tail (80209cb0 / 80209cc8)
 80386620	803F8AD0	__DSP_first_task = r13-0x72D0: __DSP_insert_task tests it (80209c30) and sets first = last = current for the first task (80209c48); DSPAddTask 80209420 boots the task when it is first (80209460)
 80386624	803F8AD4	__DSP_curr_task = r13-0x72CC (runtime kDspRunningTaskAddr): __DSP_insert_task sets it for the first task (80209c3c); __DSPHandler reads it on every mail (80209530)
+8015E834	unbound	GOQEAF DVDReadPrio 801ff950 runs translated (calls the bound DVDReadAbsAsyncPrio 802018a4 at 801ff9ec; returns -1 fatal / -3 cancel); the HLE's -3-for-every-failure contract differs
+80164848	unbound	RVL-only DVDLowInit (IOS DI); GameCube DVDInit 801ffc68 sets up DI itself
+80165708	unbound	RVL-only DVDLowUnencryptedRead (IOS DI ioctl); not in GOQEAF's low layer 801fe668..801ff098
+801643FC	unbound	RVL-only __DVDCheckDevice; not in GOQEAF's DVD library
+80166964	unbound	RVL-only DVDLowClearCoverInterrupt; GameCube DVDLowClearCallback 801ff038 has a different contract (returns the old callback)
+801B9294	unbound	GOQEAF __VIInit 802030e8 is called only from VIInit 802032ec, which is replaced whole
+801B9934	unbound	VIInit jump-table piece; GOQEAF's getTiming 80203040 cases 80203068..802030e4 are reached only through the replaced VIInit
+801B993C	unbound	VIInit jump-table piece; see 801B9934
+801B9944	unbound	VIInit jump-table piece; see 801B9934
+801BAD38	unbound	VIGetDTVStatus is not in GOQEAF: VIGetTvFormat 80204bf8 is followed by __VIDisplayPositionToXY 80204c60
+801BAB24	unbound	VIGetNextFrameBuffer is not in GOQEAF: VISetNextFrameBuffer 80204930..80204998 is followed by VISetBlack 8020499c
+801B1ED0	unbound	SCGetBtDeviceInfoArray (runtime name): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from bluetooth/bt_sysconf.cpp.
+801B1EDC	unbound	SCSetBtDeviceInfoArray (runtime name): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from bluetooth/bt_sysconf.cpp.
+801B1EE8	unbound	SCGetBtCmpDevInfoArray (runtime name): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from bluetooth/bt_sysconf.cpp.
+801B1EF4	unbound	SCSetBtCmpDevInfoArray: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from bluetooth/bt_sysconf.cpp.
+801B1F00	unbound	SCGetBtDpdSensibility: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from bluetooth/bt_sysconf.cpp.
+801B1F68	unbound	SCGetWpadMotorMode: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from bluetooth/bt_sysconf.cpp.
+801B1FBC	unbound	SCSetWpadMotorMode: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from bluetooth/bt_sysconf.cpp.
+801B1FC4	unbound	SCGetWpadSensorBarPosition: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from bluetooth/bt_sysconf.cpp.
+801B2018	unbound	SCGetWpadSpeakerVolume: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from bluetooth/bt_sysconf.cpp.
+801B206C	unbound	SCSetWpadSpeakerVolume: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from bluetooth/bt_sysconf.cpp.
+801671D0	unbound	ESP_InitLib: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from esp.cpp.
+80167224	unbound	ESP_CloseLib: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from esp.cpp.
+8016799C	unbound	ESP_GetTitleId: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from esp.cpp.
+80167904	unbound	ESP_GetDataDir: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from esp.cpp.
+80194158	unbound	IOS::IoctlAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from ios.cpp.
+801937E0	unbound	IOS::OpenAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from ios.cpp.
+80193A18	unbound	IOS::CloseAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from ios.cpp.
+80193B80	unbound	IOS::ReadAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from ios.cpp.
+80193D88	unbound	IOS::WriteAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from ios.cpp.
+80193F90	unbound	IOS::SeekAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from ios.cpp.
+801944FC	unbound	IOS::IoctlvAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from ios.cpp.
+801B0220	unbound	SCCheckStatus: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from sc.cpp.
+801B1BE4	unbound	SCGetAspectRatio: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from sc.cpp.
+801B1CAC	unbound	SCGetEuRgb60Mode: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from sc.cpp.
+8029CEB0	unbound	SC product-area table (runtime use): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from sc.cpp.
+801B23A0	unbound	SCGetProductArea: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from sc.cpp.
+803869E0	unbound	SC product CODE buffer (runtime use): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from sc.cpp.
+801B2424	unbound	SCGetProductCode: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from sc.cpp.
+801B2460	unbound	SCGetProductSN: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from sc.cpp.
+8029CEF8	unbound	SC game-region table (runtime use): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from sc.cpp.
+801B24C8	unbound	SCGetProductGameRegion: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from sc.cpp.
+801AE4A0	unbound	OS::IsTitleInstalled: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from sc.cpp.
+801AD1D4	unbound	OS::CheckInstall: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from sc.cpp.
+80346D20	unbound	NAND s_homeDir (runtime use): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+80386848	unbound	NAND library state (runtime use): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+8019E18C	unbound	NAND::Init: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+8019E390	unbound	NAND::GetCurrentDir: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+801A3CEC	unbound	NANDCheck (runtime name; rebind_report symbol OS::LaunchDiskl): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+8019C800	unbound	NAND::Open: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+8019CA80	unbound	NAND::Close: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+8019B7A4	unbound	NAND::Read: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+8019B884	unbound	NAND::Write: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+8019B964	unbound	NAND::Seek: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+8019BF4C	unbound	NAND::GetLength: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+801A064C	unbound	NANDCreate (runtime name): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+8019B59C	unbound	NAND::Delete: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+801A0DF0	unbound	NANDCreateDir (runtime name): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+801A10F8	unbound	NANDMove (runtime name): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+8019C380	unbound	NAND::GetStatus: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+801A398C	unbound	NANDGetType (runtime name): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+8015D898	unbound	contentFastOpenNAND (runtime name): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+8015D910	unbound	contentReadNAND (runtime name): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_api.cpp.
+8019C918	unbound	NAND::OpenAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_async.cpp.
+8019CAEC	unbound	NAND::CloseAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_async.cpp.
+8019B80C	unbound	NAND::ReadAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_async.cpp.
+8019B8EC	unbound	NAND::WriteAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_async.cpp.
+8019BA04	unbound	NAND::SeekAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_async.cpp.
+8019C048	unbound	NAND::GetLengthAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_async.cpp.
+8019C990	unbound	NAND::Private::OpenAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_async.cpp.
+8019D104	unbound	NAND::Private::SafeOpenAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_async.cpp.
+8019D720	unbound	NAND::SafeCloseAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_async.cpp.
+8019B524	unbound	NAND::Private::CreateAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_async.cpp.
+8019BCC8	unbound	NAND::Private::CreateDirAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_async.cpp.
+8019B6E4	unbound	NAND::Private::DeleteAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_async.cpp.
+8019C448	unbound	NAND::Private::GetStatusAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_async.cpp.
+8019E7B4	unbound	NAND::Private::GetTypeAsync: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_async.cpp.
+8019CB74	unbound	NAND::SafeOpen: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_async.cpp.
+8019CF28	unbound	NAND::SafeClose: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_async.cpp.
+801938F8	unbound	IOS::Open: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+801938FC	unbound	IOS_Open body (runtime name): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+80193AD8	unbound	IOS::Close: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+80193C80	unbound	IOS::Read: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+80193E88	unbound	IOS::Write: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+80194070	unbound	IOS::Seek: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+80194290	unbound	IOS::Ioctl: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+80385920	unbound	dev/fs_fd: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+80385928	unbound	__ISFS_path (runtime use): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+803867EC	unbound	IPC buffer lo (runtime use): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+803867F0	unbound	IPC buffer hi (runtime use): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+8038677C	unbound	__IPCArenaLo (runtime use): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+80386780	unbound	__IPCArenaHi (runtime use): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+80386784	unbound	ISFS heap handle (runtime use): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+80386774	unbound	ISFS heap base (runtime use): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+80386770	unbound	ISFS heap first-time flag (runtime use): Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+80169BCC	unbound	ISFS::OpenLib: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+801949B8	unbound	iosCreateHeap: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+80193040	unbound	IPCSetBufferLo: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+801945E0	unbound	IOS::Ioctlv: Wii-only, absent in GOQEAF (no NAND/ISFS/IOS/SC/ES/WPAD/BT name in MAP.txt; no /dev/, /shared2, SYSCONF, NAND, ISFS, WPAD, RVL string and only Dolphin SDK 0x2301 banners in Ghidra opga main.dol). Site removed from storage/nand_isfs.cpp.
+8016CDBC	unbound	__GXSaveFifo not in GOQEAF: GXSetGPFifo blr 80211e2c / GXSetBreakPtCallback 80211e30
+8016CF10	unbound	RVL GXGetCPUFifo(fifo) copy-out; GOQEAF GXGetCPUFifo 8021209c takes no argument and returns r13-0x7298
+80172E00	unbound	GXBeginDisplayList not linked: GXSetFieldMode blr 80216bd8 / GXCallDisplayList 80216bdc; the only access to __GXData+0x5A8 (inDispList) is GXInit's clear at 80210a48
+80172EB4	unbound	GXEndDisplayList not linked (same evidence as 80172E00)
+80344090	unbound	RVL GXDisplayList.o DisplayListFifo static; GXDisplayList.o is not linked in GOQEAF
+80344094	unbound	RVL DisplayListFifo field; GXDisplayList.o not linked
+80344098	unbound	RVL DisplayListFifo field; GXDisplayList.o not linked
+803440A4	unbound	RVL DisplayListFifo write pointer; GXDisplayList.o not linked
+803440A8	unbound	RVL DisplayListFifo field; GXDisplayList.o not linked
+803440AC	unbound	RVL DisplayListFifo count; GXDisplayList.o not linked
+80344110	unbound	RVL __savedGXdata (GXDisplayList.o) not linked
+80344710	unbound	RVL OldCPUFifo (GXDisplayList.o) not linked
+80171A6C	unbound	GXSetIndTexOrder not linked: GXSetIndTexCoordScale 80215ce0 blr 80215e20 -> GXSetNumIndStages 80215e24
+80171814	unbound	GXSetIndTexMtx not linked: GXSetTevIndirect 80215c74 -> GXSetIndTexCoordScale 80215ce0
+80171BA0	unbound	GXSetTevIndWarp not linked: GXSetTevDirect 80215e48 blr 80215e8c -> blr 80215e90 -> __GXSetIndirectMask 80215e94
+80171E70	unbound	GXSetTevColorS10 not linked: GXSetTevColor blr 80216128 / GXSetTevKColor 8021612c
+8016E6B0	unbound	GXResetWriteGatherPipe not linked: GXFlush blr 80213118 / __GXAbort 8021311c
+801733E0	unbound	GXGetViewportv not linked: GXSetViewport blr 80217030 / GXSetScissor 80217034
+80173400	unbound	GXSetZScaleOffset not linked: GXSetViewport blr 80217030 / GXSetScissor 80217034
+801730CC	unbound	GXGetProjectionv not linked: GXSetProjectionv blr 80216d78 / GXLoadPosMtxImm 80216d7c
+8017315C	unbound	GXLoadPosMtxIndx not linked: GXLoadPosMtxImm blr 80216dc8 / GXLoadNrmMtxImm 80216dcc
+801731E0	unbound	GXLoadNrmMtxIndx3x3 not linked: GXLoadNrmMtxImm blr 80216e18 / GXSetCurrentMtx 80216e1c
+8016D9F0	unbound	GXGetVtxDesc not linked: __GXCalculateVLim blr 8021277c / GXClearVtxDesc 80212780
+8016DBA4	unbound	GXGetVtxDescv not linked (same as 8016D9F0)
+8016E04C	unbound	GXGetVtxAttrFmt not linked: __GXSetVAT blr 80212d18 / GXSetArray 80212d1c
+8016E2B8	unbound	GXGetVtxAttrFmtv not linked (same as 8016E04C)
+8016E1C4	unbound	MKWii GXSetArray jump-table label; GOQEAF GXSetArray 80212d1c is one function (bound)
+80044B30	unbound	MKWii game-code GXEnd copy; GXEnd is inline in GOQEAF's SDK (inferred)
+80048C30	unbound	MKWii game-code GXEnd copy; GXEnd is inline in GOQEAF's SDK (inferred)
+80172A30	unbound	GXDraw object not linked: GXSetFieldMode blr 80216bd8 / GXCallDisplayList 80216bdc
+80170938	unbound	MKWii GXInitTexObj switch label; GOQEAF GXInitTexObj 80214eb0 is one function (bound)
+8017093C	unbound	MKWii GXInitTexObj case label (see 80170938)
+80170950	unbound	MKWii GXInitTexObj case label (see 80170938)
+80170964	unbound	MKWii GXInitTexObj case label (see 80170938)
+80170978	unbound	MKWii GXInitTexObj case label (see 80170938)
+8017098C	unbound	MKWii GXInitTexObj case label (see 80170938)
+801709A0	unbound	MKWii GXInitTexObj case label (see 80170938)
+80170B50	unbound	GXInitTexObjWrapMode not linked: GXInitTexObjLOD blr 802152a4 / GXGetTexObjFmt 802152a8
+80170B64	unbound	GXInitTexObjTlut not linked (GXInitTexObjCI stores the TLUT name itself: stw r31,0x18(r30) at 80215128)
+80170B6C	unbound	GXInitTexObjFilter not linked: GXInitTexObjLOD blr 802152a4 / GXGetTexObjFmt 802152a8
+80170B94	unbound	GXInitTexObjLODBias not linked: GXInitTexObjLOD blr 802152a4 / GXGetTexObjFmt 802152a8
+80170BE8	unbound	GXInitTexObjUserData not linked: GXInitTexObjLOD blr 802152a4 / GXGetTexObjFmt 802152a8
+80170BF8	unbound	GXGetTexObjAll not linked: GXGetTexObjFmt 802152a8, GXGetTexObjMipMap 802152b0, GXLoadTexObjPreLoaded 802152c8
+80170CBC	unbound	GXGetTexObjLODAll not linked: GXGetTexObjMipMap blr 802152c4 / GXLoadTexObjPreLoaded 802152c8
+80171180	unbound	GXSetTexCoordScaleManually not linked: GXSetTlutRegionCallback blr 80215700 / __SetSURegs 80215704
+801711FC	unbound	GXSetTexCoordBias not linked (same as 80171180)
+801A72FC	unbound	OSInitMessageQueue not in GOQEAF: OSInitThreadQueue 801fc490 callers are only __OSThreadInit, DVDInit, VIInit, __GXPEInit, 8020adc8
+801A735C	unbound	OSSendMessage not in GOQEAF: OSSleepThread 801fd29c callers are only VI / GX / DVD (802037c0, 80213558, 80202148, 801ffa40, 8020229c)
+801A7424	unbound	OSReceiveMessage not in GOQEAF (same OSSleepThread 801fd29c caller set)
+801A7500	unbound	OSJamMessage not in GOQEAF (same OSSleepThread 801fd29c caller set)
+801A7EE4	unbound	OSLockMutex not in GOQEAF: no OSMutex.o caller of OSSleepThread 801fd29c
+801A7FC0	unbound	OSUnlockMutex not in GOQEAF: in OSMutex.o only __OSUnlockAllMutex 801fada0 calls OSWakeupThread 801fd388 (801fade8)
+801AACA8	unbound	OSSleepTicks not in GOQEAF: OSThread.o ends OSWakeupThread 801fd388, OSSetThreadPriority 801fd48c, OSGetThreadPriority 801fd54c, OSClearStack 801fd554
+801AA3AC	unbound	OSJoinThread not in GOQEAF: OSCancelThread 801fcce8 is followed by OSResumeThread 801fcea4; OSSleepThread has no OSThread.o caller
+801AA4EC	unbound	OSDetachThread not in GOQEAF: OSWakeupThread is called in OSThread.o only by OSCancelThread (801fce68) and OSExitThread (801fcca0)
+801AA6A8	unbound	not a function entry in MKWii (inside OS::ResumeThread 801aa58c); GOQEAF OSSuspendThread 801fd12c runs translated
+801AB75C	unbound	OSSetPowerCallback is RVL-only (STM power button); no PowerCallback function and no 0xCD00xxxx access in GOQEAF
+80386948	unbound	OSSetPowerCallback callback pointer (RVL-only); GOQEAF has no power callback
+80386940	unbound	OSSetPowerCallback STM-registered flag (RVL-only)
+80193020	unbound	IPCWriteReg: Wii IOS IPC; GOQEAF has no lis 0xCD00 anywhere
+80193010	unbound	IPCReadReg: Wii IOS IPC; GOQEAF has no lis 0xCD00 anywhere
+80192F7C	unbound	IPCInit: Wii IOS IPC, not in GOQEAF
+80193478	unbound	IPCCltInit: Wii IOS IPC, not in GOQEAF

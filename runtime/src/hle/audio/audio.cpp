@@ -112,11 +112,11 @@ bool PushAudioBlock(uint32_t startAddr, uint32_t length) {
 
 } // namespace
 
-extern "C" void AIClockInit_801A1138(uint32_t clock_mode)
+// Host-side half of the audio-system bring-up, not a guest registration: __AIClockInit is RVL-only. GOQEAF's AIInit
+// 80206ed4 calls only OSRegisterVersion, __AI_set_stream_sample_rate 80206d98, AISetDSPSampleRate 80206ca4 and the
+// interrupt setup, and no function sits between AIInit and __AISHandler 80207040.
+static void AIClockInitBackend()
 {
-    // clock_mode is unused: AID/DSP rate is controlled separately by AI state, and
-    // treating it as a sample-rate switch would break Wii AX's normal 32 kHz cadence.
-    (void)clock_mode;
     uint32_t rate = kDefaultSampleRate;
     {
         std::lock_guard<std::mutex> lock(g_ai.mutex);
@@ -127,11 +127,9 @@ extern "C" void AIClockInit_801A1138(uint32_t clock_mode)
     }
 }
 
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801A1138, AIClockInit_801A1138, (uint32_t clock_mode), (clock_mode));
-
 extern "C" void OSInitAudioSystem_801A1358()
 {
-    AIClockInit_801A1138(1);
+    AIClockInitBackend();
     AxDspHle::InitAram();
     AxDspHle::Init();
     if (!EnsureAudioBackend(kDefaultSampleRate)) {
@@ -190,15 +188,8 @@ extern "C" void AIInit_801240b0(uint32_t callback_stack_switch)
 
 PPC_NATIVE_OVERRIDE_VOID(80206ED4 /*mkw:801240B0*/, AIInit_801240b0, (uint32_t callback_stack_switch), (callback_stack_switch));
 
-extern "C" uint32_t AICheckInit_80124094()
-{
-    uint32_t initialized = 0;
-    Memory::TryRead32(kAIInitializedAddr, initialized);
-    return initialized;
-}
-OPGA_UNBOUND(REGISTER_NATIVE_FUNCTION, 0x80124094, AICheckInit_80124094);
-
-
+// GOQEAF has no AICheckInit, AIStopDMA, AIGetDMABytesLeft, AIGetDMAStartAddr or AIGetDMALength (dead-stripped):
+// AIStartDMA 80206ba4 ends at 80206bb8 and the next function is AISetStreamPlayState 80206bbc.
 
 extern "C" void DSPInit_8015d444()
 {
@@ -208,11 +199,9 @@ extern "C" void DSPInit_8015d444()
 
 PPC_NATIVE_OVERRIDE_VOID(8020935C /*mkw:8015D444*/, DSPInit_8015d444, (), ());
 
-extern "C" uint32_t DSPCheckInit_8015d504()
-{
-    return AxDspHle::CheckInit();
-}
-OPGA_UNBOUND(REGISTER_NATIVE_FUNCTION, 0x8015D504, DSPCheckInit_8015d504);
+// GOQEAF has no DSPCheckInit, DSPCancelTask or DSPAssertTask (dead-stripped): DSPInit 8020935c ends at 8020941c,
+// DSPAddTask starts at 80209420, and after it (ends 8020948c) come __DSP_debug_printf 80209490 and __DSPHandler
+// 802094e0.
 
 extern "C" uint32_t DSPAddTask_8015d50c(uint32_t task_ptr)
 {
@@ -230,13 +219,8 @@ extern "C" void __DSP_boot_task_8015dc60(uint32_t task_ptr)
 PPC_NATIVE_OVERRIDE_VOID(80209AA4 /*mkw:8015DC60*/, __DSP_boot_task_8015dc60, (uint32_t task_ptr), (task_ptr));
 
 
-extern "C" void __AXOutInitDSP_801269bc(CpuContext* ctx)
-{
-    AxDspHle::InitForAXOut(ctx);
-    RT_LOG(RT_TAG_AUDIO) << "__AXOutInitDSP called: native AX/DSP HLE initialized." << std::endl;
-}
-
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801269BC, __AXOutInitDSP_801269bc, (CpuContext* ctx), (ctx));
+// GOQEAF has no AX library (no "Dolphin SDK - AX" banner, so no __AXOutInitDSP): DSPAddTask 80209420 is called only
+// by salInitDsp 8024f384 (task 0x8038F1A0, the sal sound driver, mixed by ax_gc.cpp) and __CARDUnlock 8020b530.
 
 
 
@@ -295,27 +279,6 @@ extern "C" void Audio_HLE_StopDma()
     g_ai.enabled = false;
 }
 
-extern "C" uint32_t AIGetDMABytesLeft_8012405c()
-{
-    std::lock_guard<std::mutex> lock(g_ai.mutex);
-    return g_ai.bytesLeft;
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 8012405C, AIGetDMABytesLeft_8012405c, uint32_t, (), ());
-
-extern "C" uint32_t AIGetDMAStartAddr_8012406c()
-{
-    std::lock_guard<std::mutex> lock(g_ai.mutex);
-    return g_ai.registerStartAddr;
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 8012406C, AIGetDMAStartAddr_8012406c, uint32_t, (), ());
-
-extern "C" uint32_t AIGetDMALength_80124084()
-{
-    std::lock_guard<std::mutex> lock(g_ai.mutex);
-    return g_ai.length;
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 80124084, AIGetDMALength_80124084, uint32_t, (), ());
-
 extern "C" uint32_t AIGetDSPSampleRate_8012409c()
 {
     std::lock_guard<std::mutex> lock(g_ai.mutex);
@@ -329,14 +292,6 @@ extern "C" void DSPSendMailToDSP_8015d430(uint32_t mail)
     AxDspHle::SendMailToDSP(mail);
 }
 PPC_NATIVE_OVERRIDE_VOID(80209348 /*mkw:8015D430*/, DSPSendMailToDSP_8015d430, (uint32_t mail), (mail));
-
-extern "C" void SoundPlayerSetVolume_800a35e0(uint32_t soundPlayer, float volume)
-{
-    MusicAttenuation::SetSoundPlayerVolume(soundPlayer, volume);
-}
-
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 800A35E0, SoundPlayerSetVolume_800a35e0,
-              (uint32_t soundPlayer, float volume), (soundPlayer, volume));
 
 extern "C" uint32_t DSPCheckMailToDSP_8015d3fc()
 {
@@ -355,12 +310,6 @@ extern "C" uint32_t DSPReadMailFromDSP_8015d41c()
     return AxDspHle::ReadMailFromDSP();
 }
 REGISTER_NATIVE_FUNCTION(0x80209330 /*mkw:8015D41C*/, DSPReadMailFromDSP_8015d41c);
-
-extern "C" uint32_t DSPAssertTask_8015d57c(uint32_t taskPtr)
-{
-    return AxDspHle::AssertTask(taskPtr);
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 8015D57C, DSPAssertTask_8015d57c, uint32_t, (uint32_t taskPtr), (taskPtr));
 
 // Each delivered block runs the AI DMA callback and deferred AX task callbacks before the
 // next block, preserving the SoundThread/DSP interleave order real hardware provides.

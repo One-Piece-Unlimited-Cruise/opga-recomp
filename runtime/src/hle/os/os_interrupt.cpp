@@ -383,7 +383,7 @@ PPC_NATIVE_OVERRIDE(801FA2B4 /*mkw:801A661C*/, OS____InterruptInit_801a661c, uin
 PPC_NATIVE_OVERRIDE(801FA328 /*mkw:801A66E0*/, SetInterruptMask_801a66e0, uint32_t, (uint32_t mask, uint32_t enable), (mask, enable));
 PPC_NATIVE_OVERRIDE(801F5BB8 /*mkw:801A00E0*/, OS__ExceptionInit_801a00e0, uint32_t, (uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6, uint32_t r7, uint32_t r8, uint32_t r20), (r3, r4, r5, r6, r7, r8, r20));
 PPC_NATIVE_OVERRIDE(8022ECC4 /*mkw:80168FA0*/, EXIInit_80168fa0, uint32_t, (), ());
-OPGA_UNBOUND(REGISTER_NATIVE_FUNCTION, 0x801A65F8, __OSSetInterruptHandler_801a65f8_hle);
+REGISTER_NATIVE_FUNCTION(0x801FA284 /*mkw:801A65F8*/, __OSSetInterruptHandler_801a65f8_hle);
 REGISTER_NATIVE_FUNCTION(0x801FA688 /*mkw:801A69BC*/, __OSUnmaskInterrupts_801a69bc_hle);
 
 // OS____MaskInterrupts (0x801a693c): stubbed out because its verification loop reads MMIO
@@ -524,145 +524,14 @@ EXI_CHANNEL_STUB(EXISync_80168380, 5, "chan=")
 //           Stub: Return 1 (success) to bypass internal callback logic that causes the 0x0 crash.
 EXI_CHANNEL_STUB(EXIUnlock_80169260, 5, "chan=")
 
-// ----------------------------------------------------------------------------
-// OSSetPowerCallback (0x801AB75C): sets the power-button callback pointer in the SDA (r13);
-// the real STM/IOS registration is stubbed.
-// ----------------------------------------------------------------------------
-extern "C" uint32_t OSSetPowerCallback_801ab75c(CpuContext* ctx)
-{
-    CpuContext* cpu = ctx ? ctx : &GetPersistentCpuContext();
-    if (!cpu) return 0;
-
-    const uint32_t newCallback = cpu->gpr[3];
-
-    // The SDK's default power callback, the registered callback pointer and the
-    // "event handler registered" flag.
-    const uint32_t kDefaultCallbackAddr = OPGA_TODO(MKW_GADDR, 801ABC0C);
-    const uint32_t kCallbackPtrAddr = OPGA_TODO(MKW_GADDR, 80386948);
-    const uint32_t kHandlerActiveAddr = OPGA_TODO(MKW_GADDR, 80386940);
-
-    RT_LOG(RT_TAG_OS) << "OSSetPowerCallback_801ab75c called: newCB=0x"
-              << std::hex << newCallback << std::dec << std::endl;
-
-    // 1. Disable Interrupts (Preserve atomicity as per SDK)
-    int32_t oldLevel = OS__DisableInterrupts_801a65ac();
-
-    uint32_t oldCallback = kDefaultCallbackAddr;
-
-    try {
-        // 2. Read the current callback
-        if (::Memory::Contains(kCallbackPtrAddr, 4)) {
-            oldCallback = ::Memory::Read32(kCallbackPtrAddr);
-        }
-
-        // 3. Update to the new callback (or reset to default if nullptr passed)
-        uint32_t callbackToWrite = (newCallback != 0) ? newCallback : kDefaultCallbackAddr;
-        ::Memory::Write32(kCallbackPtrAddr, callbackToWrite);
-
-        // 4. Simulate STM Event Handler Registration
-        // Real code calls IOS_IoctlAsync here. We just set the flag to 1 
-        // to pretend the event handler was successfully registered.
-        uint32_t isActive = ::Memory::Read32(kHandlerActiveAddr);
-        if (isActive == 0) {
-            ::Memory::Write32(kHandlerActiveAddr, 1);
-        }
-
-    } catch (const ::Memory::AccessViolation& e) {
-        LogMemoryError(RT_TAG_OS, "OSSetPowerCallback", e);
-    }
-
-    // 5. Restore Interrupts
-    OS__RestoreInterrupts_801a65d4(oldLevel);
-
-    // 6. Return logic: If old callback was default, return NULL. Otherwise return old address.
-    if (oldCallback == kDefaultCallbackAddr) {
-        return 0;
-    }
-    return oldCallback;
-}
-
-// Register the function
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 801AB75C, OSSetPowerCallback_801ab75c, uint32_t, (CpuContext* ctx), (ctx));
+// OSSetPowerCallback HLE removed: the power-button / STM API is RVL-only. GOQEAF has no PowerCallback function and no
+// Hollywood register access at all (no lis 0xCD00 anywhere in main.dol), so __OSDefaultPowerCallback and its SDA globals do not exist.
 
 PPC_NATIVE_OVERRIDE(8022DB70 /*mkw:80167F68*/, EXIImm_80167f68, uint32_t, (uint32_t channel, uint32_t buffer, uint32_t length, uint32_t type, uint32_t callback), (channel, buffer, length, type, callback));
 PPC_NATIVE_OVERRIDE(8022DE6C /*mkw:80168288*/, EXIDma_80168288, uint32_t, (uint32_t channel, uint32_t buffer, uint32_t length, uint32_t type, uint32_t callback), (channel, buffer, length, type, callback));
 PPC_NATIVE_OVERRIDE(8022DF58 /*mkw:80168380*/, EXISync_80168380, uint32_t, (uint32_t channel), (channel));
 PPC_NATIVE_OVERRIDE(8022EF8C /*mkw:80169260*/, EXIUnlock_80169260, uint32_t, (uint32_t channel), (channel));
 
-// ----------------------------------------------------------------------------
-// IPC Register Access Stubs (0x80193020 write / 0x80193010 read): Broadway-IOS MMIO,
-// unmapped here, so abort loudly instead of crashing silently.
-// ----------------------------------------------------------------------------
-
-extern "C" void IPCWriteReg_80193020(uint32_t index, uint32_t value)
-{
-    // index: Register index (0=Command, 1=Result, 2=Control, etc.)
-    // value: 32-bit value to write
-    // CRASH: We need to identify callers and stub them at a higher level
-    RT_LOG(RT_TAG_OS) << "IPCWriteReg_80193020 called: idx=" << index
-              << " val=0x" << std::hex << value << std::dec << std::endl;
-    RT_LOG(RT_TAG_OS) << "IPC hardware access detected - stub the caller instead!" << std::endl;
-    std::fflush(stderr);
-    std::abort();
-}
-
-extern "C" uint32_t IPCReadReg_80193010(uint32_t index)
-{
-    // index: Register index
-    // CRASH: We need to identify callers and stub them at a higher level
-    RT_LOG(RT_TAG_OS) << "IPCReadReg_80193010 called: idx=" << index << std::endl;
-    RT_LOG(RT_TAG_OS) << "IPC hardware access detected - stub the caller instead!" << std::endl;
-    std::fflush(stderr);
-    std::abort();
-}
-
-// Register the functions
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80193020, IPCWriteReg_80193020, (uint32_t index, uint32_t value), (index, value));
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 80193010, IPCReadReg_80193010, uint32_t, (uint32_t index), (index));
-
-// ----------------------------------------------------------------------------
-// IPCCltInit (0x80193478): hardware parts (interrupt handler, MMIO) are stubbed, but we still
-// call translated IPCInit (0x80192F7C) to init the IPC buffer globals; skip it and
-// IPCGetBufferLo/Hi return 0, so ISFS_OpenLib fails with "APP ERROR: Not enough IPC arena".
-// ----------------------------------------------------------------------------
-extern "C" int32_t IPCCltInit_80193478(CpuContext* ctx)
-{
-    // OPUA IPCCltInit runs once: it returns 0 when the done word r13-0x6040 (0x8044AA00) is set (lwz/bne at
-    // 801c6354/801c636c) and sets it at 801c6374. WPAD's init calls it again after OSInit.
-    constexpr uint32_t kIpcCltInitDoneGlobal = 0x8044AA00u;
-    if (Memory::Read32(kIpcCltInitDoneGlobal) != 0) {
-        return 0;
-    }
-    Memory::Write32(kIpcCltInitDoneGlobal, 1u);
-    RT_LOG(RT_TAG_OS) << "IPCCltInit_80193478 called: calling IPCInit for buffer setup" << std::endl;
-    
-    // Sets 0x803867EC/F0/E8 (IPC buffer lo/hi + init flag) from __OSGetIPCBufferLo/Hi.
-    InvokeIndirectCpu(OPGA_TODO(MKW_GADDR, 80192F7C), ctx);
-
-    // OPUA IPCCltInit (801c6348): lo = IPCGetBufferLo(); iosCreateHeap(lo, 0x800) -> heap id at r13-0x76fc
-    // (0x80449344, stw at 801c63a8); IPCSetBufferLo(lo + 0x800) (addi at 801c6384, li r4,0x800 at 801c63a0).
-    // UC2/MKWii reserved 0x1000 and the HLE never created the heap, which left the IOS heap id at -1.
-    constexpr uint32_t kIosHeapSize = 0x800u;
-    constexpr uint32_t kIpcHeapIdGlobal = 0x80449344u;  // OPUA r13-0x76fc
-    const uint32_t kIpcBufferLoGlobal = OPGA_TODO(MKW_GADDR, 803867EC);
-    uint32_t bufferLo = Memory::Read32(kIpcBufferLoGlobal);
-    uint32_t newBufLo = bufferLo + kIosHeapSize;
-    {
-        const uint32_t savedR3 = ctx->gpr[3], savedR4 = ctx->gpr[4], savedLr = ctx->lr;
-        ctx->gpr[3] = bufferLo;
-        ctx->gpr[4] = kIosHeapSize;
-        ctx->lr = OPGA_TODO(MKW_GADDR, 80193478);
-        InvokeIndirectCpu(OPGA_TODO(MKW_GADDR, 801949B8), ctx);  // iosCreateHeap
-        Memory::Write32(kIpcHeapIdGlobal, ctx->gpr[3]);
-        ctx->gpr[3] = savedR3; ctx->gpr[4] = savedR4; ctx->lr = savedLr;
-    }
-    Memory::Write32(kIpcBufferLoGlobal, newBufLo);
-    
-    RT_LOG(RT_TAG_OS) << "IPCCltInit: IPC buffer lo advanced from 0x" << std::hex << bufferLo
-              << " to 0x" << newBufLo << std::dec << std::endl;
-    
-    // Skip the rest (interrupt handler, IPC MMIO access) - those are hardware-specific
-    return 0; // Success
-}
-
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 80193478, IPCCltInit_80193478, int32_t, (CpuContext* ctx), (ctx));
+// IPCWriteReg / IPCReadReg / IPCCltInit HLEs removed: IPC (Broadway <-> IOS) is Wii-only. GOQEAF has no IPC library and
+// never addresses the Hollywood IPC registers (no lis 0xCD00 in main.dol; the SDK MMIO it uses is 0xCC00xxxx, e.g.
+// __OSInterruptInit 801fa2e8), so IPCInit, IPCCltInit, iosCreateHeap and the IPC buffer globals do not exist.

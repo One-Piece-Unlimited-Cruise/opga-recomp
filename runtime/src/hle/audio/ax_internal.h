@@ -33,21 +33,16 @@ constexpr uint32_t kMailReset = kTaskMailToDsp | 0x0002u;
 constexpr size_t kResamplingCoefficientCount = 0x800;
 constexpr uint32_t kMailContinue = kTaskMailToDsp | 0x0003u;
 constexpr uint32_t kAxSamplesPerFrame = 96u;
-const uint32_t kAxDspTaskAddr = OPGA_TODO(MKW_GADDR, 802F81A0);
+// g_axTaskPtr's value before the first DSPAddTask. GOQEAF has no AX library task (__AXDSPTask): its DSP tasks are the
+// sal driver's 0x8038F1A0 (salInitDsp 8024f384) and __CARDUnlock's (8020b530), both passed in through DSPAddTask
+// 80209420, so there is no task until then.
+constexpr uint32_t kAxDspTaskAddr = 0u;
 const uint32_t kDspInitializedAddr = MKW_GADDR(803F8AB8 /*mkw:80386608*/);
 const uint32_t kDspAssertPendingAddr = MKW_GADDR(803F8AC0 /*mkw:80386610*/);
 const uint32_t kDspAssertTaskAddr = MKW_GADDR(803F8AC4 /*mkw:80386614*/);
 const uint32_t kDspCurrentTaskAddr = MKW_GADDR(803F8ACC /*mkw:8038661C*/);
 const uint32_t kDspFirstTaskAddr = MKW_GADDR(803F8AD0 /*mkw:80386620*/);
 const uint32_t kDspRunningTaskAddr = MKW_GADDR(803F8AD4 /*mkw:80386624*/);
-const uint32_t kAxIramMmemAddr = OPGA_TODO(MKW_GADDR, 8027F820);
-const uint32_t kAxDramMmemAddr = OPGA_TODO(MKW_GADDR, 802F8200);
-constexpr uint32_t kAxDramLength = 64u;
-constexpr uint32_t kAxDramDspAddr = 3282u;
-const uint32_t kAxInitCallback = OPGA_TODO(MKW_GADDR, 80126948);
-const uint32_t kAxResumeCallback = OPGA_TODO(MKW_GADDR, 80126954);
-const uint32_t kAxDoneCallback = OPGA_TODO(MKW_GADDR, 801269A8);
-const uint32_t kAxRequestCallback = OPGA_TODO(MKW_GADDR, 801269B8);
 
 extern uint32_t g_axTaskPtr;
 

@@ -1478,31 +1478,8 @@ void Init() {
     Instance().Initialize();
 }
 
-void InitForAXOut(CpuContext* ctx) {
-    Init();
-    g_axTaskPtr = kAxDspTaskAddr;
-    Memory::Write32(g_axTaskPtr + 0x00u, 1);
-    Memory::Write32(g_axTaskPtr + 0x04u, 0);
-    Memory::Write32(g_axTaskPtr + 0x0cu, kAxIramMmemAddr);
-    Memory::Write32(g_axTaskPtr + 0x14u, 0);
-    Memory::Write32(g_axTaskPtr + 0x18u, kAxDramMmemAddr);
-    Memory::Write32(g_axTaskPtr + 0x1cu, kAxDramLength);
-    Memory::Write32(g_axTaskPtr + 0x20u, kAxDramDspAddr);
-    Memory::Write32(g_axTaskPtr + 0x28u, kAxInitCallback);
-    Memory::Write32(g_axTaskPtr + 0x2cu, kAxResumeCallback);
-    Memory::Write32(g_axTaskPtr + 0x30u, kAxDoneCallback);
-    Memory::Write32(g_axTaskPtr + 0x34u, kAxRequestCallback);
-    // __AXOutInitDSP's ucode length and DSP init/resume vectors, then its two flags.
-    (void)ctx;
-    Memory::Write32(g_axTaskPtr + 0x10u, Memory::Read16(OPGA_TODO(MKW_GADDR, 80385804)));
-    Memory::Write16(g_axTaskPtr + 0x24u, Memory::Read16(OPGA_TODO(MKW_GADDR, 80385800)));
-    Memory::Write16(g_axTaskPtr + 0x26u, Memory::Read16(OPGA_TODO(MKW_GADDR, 80385802)));
-    Instance().ConfigureFromTask(g_axTaskPtr);
-    Instance().ResetCancel();
-    LinkSingleDspTask(g_axTaskPtr);
-    Memory::Write32(OPGA_TODO(MKW_GADDR, 80386528), 1);
-    Memory::Write32(OPGA_TODO(MKW_GADDR, 80386524), 0);
-}
+// No InitForAXOut: it hand-built the Wii AX library's __AXDSPTask for __AXOutInitDSP. GOQEAF has no AX library; its
+// DSP tasks reach the HLE through DSPAddTask 80209420 (salInitDsp 8024f384, __CARDUnlock 8020b530).
 
 void Stop() {
     Instance().Stop();

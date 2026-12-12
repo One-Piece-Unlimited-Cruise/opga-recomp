@@ -99,11 +99,9 @@ PPC_NATIVE_OVERRIDE_VOID(80211B68 /*mkw:8016C94C*/, GX__SetCPUFifo_8016c94c, (ui
 extern "C" void GX__SetGPFifo_8016cb2c(uint32_t fa) { GX_SYNC_INLINE(); GXSetGPFifo((GXFifoObj*)GuestToHostPtr(fa, sizeof(GXFifoObj))); }
 PPC_NATIVE_OVERRIDE_VOID(80211C90 /*mkw:8016CB2C*/, GX__SetGPFifo_8016cb2c, (uint32_t fa), (fa));
 
-extern "C" void __GX__SaveFifo_8016cdbc(uint32_t fa) { GX_SYNC_INLINE(); GXSaveCPUFifo((GXFifoObj*)GuestToHostPtr(fa, sizeof(GXFifoObj))); }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016CDBC, __GX__SaveFifo_8016cdbc, (uint32_t fa), (fa));
-
-extern "C" void GX__GetCPUFifo_8016cf10(uint32_t fa) { GX_SYNC_INLINE(); auto* d=(GXFifoObj*)GuestToHostPtr(fa, sizeof(GXFifoObj)); auto* s=GXGetCPUFifo(); if(d&&s) std::memcpy(d,s,sizeof(GXFifoObj)); }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016CF10, GX__GetCPUFifo_8016cf10, (uint32_t fa), (fa));
+// No __GXSaveFifo / GXGetCPUFifo(fifo) HLE: GOQEAF has no __GXSaveFifo (GXSetGPFifo ends with blr at 80211E2C and
+// GXSetBreakPtCallback starts at 80211E30), and its GXGetCPUFifo (8021209C) is the GameCube form that takes no
+// argument and returns CPUFifo (lwz r3,-0x7298(r13) at 8021209C, blr at 802120A0), not the RVL copy-out.
 
 extern "C" void __GX__FifoInit_8016d180()
 {
@@ -160,83 +158,9 @@ PPC_NATIVE_OVERRIDE_VOID(80213880 /*mkw:8016EE14*/, __GX__PEInit_8016ee14, (), (
 // Display List Recording
 // ============================================================================
 
-namespace {
-// Display-list recording runs inline: the guest list buffer and its size are needed synchronously.
-bool g_dlInline = false;
-}
-
-extern "C" void GX__BeginDisplayList_80172e00(uint32_t la, uint32_t s) {
-    if (!g_dlInline) {
-        GxWorker::BeginInline();
-        g_dlInline = true;
-    }
-    try {
-        uint32_t gd = Memory::Read32(kGXDataPtrAddr);
-        if (!gd) return;
-        if (Memory::Read32(gd + GxDataOffset(0x5FCu))) GX__SetDirtyState_8016ee78();
-        if (Memory::Read8(gd + GxDataOffset(0x5F9u))) std::memcpy(Memory::GetPointer(OPGA_TODO(MKW_GADDR, 80344110), kGXDataSize), Memory::GetPointer(gd, kGXDataSize), kGXDataSize);
-        Memory::Write32(OPGA_TODO(MKW_GADDR, 80344094), la + s - 4u);
-        Memory::Write32(OPGA_TODO(MKW_GADDR, 803440AC), 0);
-        Memory::Write32(OPGA_TODO(MKW_GADDR, 80344090), la);
-        Memory::Write32(OPGA_TODO(MKW_GADDR, 80344098), s);
-        Memory::Write32(OPGA_TODO(MKW_GADDR, 803440A4), la);
-        Memory::Write32(OPGA_TODO(MKW_GADDR, 803440A8), la);
-        Memory::Write8(gd + GxDataOffset(0x5F8u), 1u);
-        // Mirror the guest fifo-object fields the FIFO write path consumes so
-        // HleFifoWrite never has to read them back out of guest memory.
-        BeginDisplayListRecording(la, s);
-        GXFlush();
-        GX__GetCPUFifo_8016cf10(OPGA_TODO(MKW_GADDR, 80344710));
-        GX__SetCPUFifo_8016c94c(OPGA_TODO(MKW_GADDR, 80344090));
-    } catch (...) {}
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80172E00, GX__BeginDisplayList_80172e00, (uint32_t la, uint32_t s), (la, s));
-
-static void EndDisplayListInline() {
-    if (g_dlInline) {
-        g_dlInline = false;
-        GxWorker::EndInline();
-    }
-}
-
-extern "C" uint32_t GX__EndDisplayList_80172eb4() {
-    try {
-        GXFlush();
-        GX__GetCPUFifo_8016cf10(OPGA_TODO(MKW_GADDR, 80344090));
-        const uint8_t wrapped = Memory::Read8(kDlFifoAddr + kDlWrapFlagOffset);
-        GX__SetCPUFifo_8016c94c(OPGA_TODO(MKW_GADDR, 80344710));
-
-        const uint32_t gd = Memory::Read32(kGXDataPtrAddr);
-        if (gd) {
-            if (Memory::Read8(gd + GxDataOffset(0x5F9u)) != 0) {
-                const int32_t interruptLevel = OS__DisableInterrupts_801a65ac();
-                const uint32_t savedWord8 = Memory::Read32(gd + 0x08u);
-                std::memcpy(Memory::GetPointer(gd, kGXDataSize),
-                            Memory::GetPointer(OPGA_TODO(MKW_GADDR, 80344110), kGXDataSize),
-                            kGXDataSize);
-                Memory::Write32(gd + 0x08u, savedWord8);
-                OS__RestoreInterrupts_801a65d4(interruptLevel);
-            }
-            Memory::Write8(gd + GxDataOffset(0x5F8u), 0);
-        }
-
-        // Publish the cached cursor/count before the count is read back below.
-        // Done unconditionally: the original read of GXData+0x5F8 returned
-        // "inactive" whenever the GXData pointer was null, so recording must
-        // stop here even on the gd == 0 path.
-        EndDisplayListRecording();
-        EndDisplayListInline();
-
-        return wrapped == 0 ? Memory::Read32(kDlCountAddr) : 0;
-    } catch (...) {
-        // Leaving the shadow active would silently swallow every subsequent
-        // FIFO write into a dead list.
-        EndDisplayListRecording();
-        EndDisplayListInline();
-        return 0;
-    }
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 80172EB4, GX__EndDisplayList_80172eb4, uint32_t, (), ());
+// No GXBeginDisplayList / GXEndDisplayList HLE: GOQEAF does not link them (GXSetFieldMode ends with blr at 80216BD8
+// and GXCallDisplayList starts at 80216BDC), and the only access to __GXData+0x5A8 (inDispList) in main.dol is the
+// clear in GXInit (stb r0,0x5a8(r5) at 80210A48). Display-list recording never starts on GOQEAF.
 
 // ============================================================================
 // Flush

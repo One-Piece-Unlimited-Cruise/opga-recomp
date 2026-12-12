@@ -61,18 +61,9 @@ extern "C" void OSFatal_HLE_801a4ec4(CpuContext* ctx) {
     std::exit(EXIT_FAILURE);
 }
 
-OPGA_UNBOUND(REGISTER_NATIVE_FUNCTION_AS, 0x801A4EC4, OSFatal_HLE_801a4ec4, "OSFatal_HLE_801a4ec4");
+REGISTER_NATIVE_FUNCTION_AS(0x801F8EF4 /*mkw:801A4EC4*/, OSFatal_HLE_801a4ec4, "OSFatal_HLE_801a4ec4");
 
-extern "C" void GKI_delay_HLE_801301b4()
-{
-    // The guest's GKI_delay is empty: BTA_Init spins on it while the Bluetooth
-    // module answers through IPC interrupts and the 2 ms BTU alarm. Service both
-    // here and let the wall clock advance.
-    OS_HLE_ProcessAlarms(32);
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-}
-
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801301B4, GKI_delay_HLE_801301b4, (), ());
+// GKI_delay (RVL Bluetooth stack) is gone: GOQEAF is a GameCube game with no BTE/GKI code and no BTA/GKI strings.
 
 // Serial Interface (SI) - GameCube controller ports; stubbed since we don't emulate the MMIO.
 
@@ -148,42 +139,8 @@ extern "C" uint32_t OSGetResetCode_801a8a50()
 // Register the function
 PPC_NATIVE_OVERRIDE(801FB2E0 /*mkw:801A8A50*/, OSGetResetCode_801a8a50, uint32_t, (), ());
 
-// __OSInitSTM (0x801AB848): real version opens /dev/stm/* handles. We stub it by writing
-// fake handles and the success flag into the SDA (r13) block so OSResetSystem's checks pass.
-extern "C" uint32_t __OSInitSTM_HLE_801ab848(CpuContext* ctx)
-{
-    CpuContext* cpu = ctx ? ctx : &GetPersistentCpuContext();
-    if (!cpu) return 0;
-
-    RT_LOG(RT_TAG_OS) << "__OSInitSTM_HLE_801ab848 called: initializing STM state" << std::endl;
-
-    // STM_Initialized, /dev/stm/immediate and /dev/stm/eventhook.
-    const uint32_t kStmInitializedAddr = OPGA_TODO(MKW_GADDR, 80386934);
-    const uint32_t kStmImmediateHandleAddr = OPGA_TODO(MKW_GADDR, 80386938);
-    const uint32_t kStmEventHookHandleAddr = OPGA_TODO(MKW_GADDR, 8038693C);
-
-    try {
-        // Mark STM as initialized
-        ::Memory::Write32(kStmInitializedAddr, 1);
-
-        // Fake non-zero handles so callers' zero-checks pass.
-        ::Memory::Write32(kStmImmediateHandleAddr, 0x00535401); // "ST\x01"
-        ::Memory::Write32(kStmEventHookHandleAddr, 0x00535402); // "ST\x02"
-
-        // Default Power/Reset callback pointers are left unset; safe since we never fire
-        // the STM hardware interrupt that would invoke them.
-    } catch (const ::Memory::AccessViolation& e) {
-        RT_LOG(RT_TAG_OS) << "__OSInitSTM: Failed to write STM state to SDA @ 0x"
-                  << std::hex << e.address() << std::dec << " (" << e.reason() << ")" << std::endl;
-        return 0; // Return failure
-    }
-
-    // Return 1 (success)
-    return 1;
-}
-
-// Register the function
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 801AB848, __OSInitSTM_HLE_801ab848, uint32_t, (CpuContext* ctx), (ctx));
+// __OSInitSTM and its STM globals are gone: STM (/dev/stm/*) is an IOS device, and GOQEAF's 2004 GameCube OS has
+// no IOS (main.dol has no "/dev/" string; its only "stm" strings are CRI ADX/Sofdec stream messages).
 
 
 extern "C" void OS____PSInit_801a04a0()
@@ -195,12 +152,9 @@ PPC_NATIVE_OVERRIDE_VOID(801F5F84 /*mkw:801A04A0*/, OS____PSInit_801a04a0, (), (
 
 
 
-extern "C" void __init_hardware_80006348()
-{
-    RT_LOG(RT_TAG_OS) << "__init_hardware_80006348 called (stubbed)" << std::endl;
-}
-
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80006348,__init_hardware_80006348, (), ());
+// __init_hardware (GOQEAF 80003400, called by __start at 80003158) keeps running translated: it sets MSR.FP and calls
+// __OSPSInit 801f5f84 and __OSCacheInit 801f707c (both stubbed above / in os_cache.cpp) and __OSFPRInit 801f554c,
+// which the MKWii no-op stub would have skipped.
 
 
 // PPC SPR (Special Purpose Register) access stubs; these registers don't exist on x86 so
@@ -211,24 +165,10 @@ OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80006348,__init_hardware_80006348, (), ()
 #define PPC_SPR_STUB_BODY(name, message) \
     extern "C" void name() { RT_LOG(RT_TAG_OS) << message << std::endl; }
 
-PPC_SPR_STUB_BODY(PPCMfhid0_8012e574, "PPCMfhid0 called (stubbed) - Move From HID0")
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8012E574, PPCMfhid0_8012e574, (), ());
-
-PPC_SPR_STUB_BODY(PPCMthid0_8012e57c, "PPCMthid0 called (stubbed) - Move To HID0")
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8012E57C, PPCMthid0_8012e57c, (), ());
-
-extern "C" void PPCMtdec_8012e594()
-{
-    static std::atomic<int> logCount{0};
-    if (logCount.fetch_add(1) < 4) {
-        RT_LOG(RT_TAG_OS) << "PPCMtdec called (stubbed) - Move To Decrementer" << std::endl;
-    }
-    // We don't simulate decrementer exceptions, so pump due alarms here instead. Capped at
-    // 32, not 1: a single alarm let unrelated periodic alarms backlog and delay
-    // AsyncDisplay's pacing alarm by multiple retraces.
-    OS_HLE_ProcessAlarms(32);
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8012E594, PPCMtdec_8012e594, (), ());
+// PPCMfhid0 801f5448 / PPCMthid0 801f5450 run translated (ctx->hid0): the MKWii stubs were void, so PPCMfhid0
+// left r3 unset for its caller PPCDisableSpeculation (801f5528), and PPCMthid0 dropped the write.
+// PPCMtdec 801f5468 runs translated (shadow DEC write). The MKWii stub pumped OS_HLE_ProcessAlarms from inside
+// OSAlarm's SetTimer (callers 801f61d8..801f6618); GOQEAF's alarms are serviced by OS_HLE_ProcessAlarmsDeferred.
 
 extern "C" void PPCSync_8012e59c()
 {
@@ -236,25 +176,25 @@ extern "C" void PPCSync_8012e59c()
     // and the runtime's own cross-thread state uses C++ atomics, so there is no
     // guest-visible reordering for this barrier to prevent.
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8012E59C, PPCSync_8012e59c, (), ());
+PPC_NATIVE_OVERRIDE_VOID(801F5470 /*mkw:8012E59C*/, PPCSync_8012e59c, (), ());
 
 PPC_SPR_STUB_BODY(PPCMtmmcr0_8012e5b8, "PPCMtmmcr0 called (stubbed) - Move To MMCR0")
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8012E5B8, PPCMtmmcr0_8012e5b8, (), ());
+PPC_NATIVE_OVERRIDE_VOID(801F548C /*mkw:8012E5B8*/, PPCMtmmcr0_8012e5b8, (), ());
 
 PPC_SPR_STUB_BODY(PPCMtmmcr1_8012e5c0, "PPCMtmmcr1 called (stubbed) - Move To MMCR1")
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8012E5C0, PPCMtmmcr1_8012e5c0, (), ());
+PPC_NATIVE_OVERRIDE_VOID(801F5494 /*mkw:8012E5C0*/, PPCMtmmcr1_8012e5c0, (), ());
 
 PPC_SPR_STUB_BODY(PPCMtpmc1_8012e5c8, "PPCMtpmc1 called (stubbed) - Move To PMC1")
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8012E5C8, PPCMtpmc1_8012e5c8, (), ());
+PPC_NATIVE_OVERRIDE_VOID(801F549C /*mkw:8012E5C8*/, PPCMtpmc1_8012e5c8, (), ());
 
 PPC_SPR_STUB_BODY(PPCMtpmc2_8012e5d0, "PPCMtpmc2 called (stubbed) - Move To PMC2")
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8012E5D0, PPCMtpmc2_8012e5d0, (), ());
+PPC_NATIVE_OVERRIDE_VOID(801F54A4 /*mkw:8012E5D0*/, PPCMtpmc2_8012e5d0, (), ());
 
 PPC_SPR_STUB_BODY(PPCMtpmc3_8012e5d8, "PPCMtpmc3 called (stubbed) - Move To PMC3")
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8012E5D8, PPCMtpmc3_8012e5d8, (), ());
+PPC_NATIVE_OVERRIDE_VOID(801F54AC /*mkw:8012E5D8*/, PPCMtpmc3_8012e5d8, (), ());
 
 PPC_SPR_STUB_BODY(PPCMtpmc4_8012e5e0, "PPCMtpmc4 called (stubbed) - Move To PMC4")
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8012E5E0, PPCMtpmc4_8012e5e0, (), ());
+PPC_NATIVE_OVERRIDE_VOID(801F54B4 /*mkw:8012E5E0*/, PPCMtpmc4_8012e5e0, (), ());
 
 extern "C" uint32_t PPCMfhid2_8012e630_impl()
 {
@@ -268,7 +208,7 @@ extern "C" uint32_t PPCMfhid2_8012e630_impl()
 }
 // HID2.LCE (0x10000000) is reported set: the locked cache is always usable here (LCEnable is a stub, the
 // 16 KiB at 0xE0000000 is always mapped). THPVideoDecode checks it first and fails with error 0x1C without it.
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 8012E630, PPCMfhid2_8012e630_impl, uint32_t, (), ());
+PPC_NATIVE_OVERRIDE(801F5504 /*mkw:8012E630*/, PPCMfhid2_8012e630_impl, uint32_t, (), ());
 
 extern "C" void PPCMthid2_8012e638(CpuContext* ctx)
 {
@@ -280,18 +220,15 @@ extern "C" void PPCMthid2_8012e638(CpuContext* ctx)
         RT_LOG(RT_TAG_OS) << "PPCMthid2 set HID2=0x" << std::hex << cpu->hid2 << std::dec << std::endl;
     }
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8012E638, PPCMthid2_8012e638, (CpuContext* ctx), (ctx));
+PPC_NATIVE_OVERRIDE_VOID(801F550C /*mkw:8012E638*/, PPCMthid2_8012e638, (CpuContext* ctx), (ctx));
 
-PPC_SPR_STUB_BODY(PPCMfwpar_8012e640,
-                  "PPCMfwpar called (stubbed) - Move From Write Pipe Address Register")
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8012E640, PPCMfwpar_8012e640, (), ());
+// PPCMfwpar is not in GOQEAF (dead-stripped): PPCMthid2 801f550c is followed directly by PPCMtwpar 801f5514.
 
 PPC_SPR_STUB_BODY(PPCMtwpar_8012e64c,
                   "PPCMtwpar called (stubbed) - Move To Write Pipe Address Register")
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8012E64C, PPCMtwpar_8012e64c, (), ());
+PPC_NATIVE_OVERRIDE_VOID(801F5514 /*mkw:8012E64C*/, PPCMtwpar_8012e64c, (), ());
 
 PPC_SPR_STUB_BODY(PPCDisableSpeculation_8012e654, "PPCDisableSpeculation called (stubbed)")
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8012E654, PPCDisableSpeculation_8012e654, (), ());
+PPC_NATIVE_OVERRIDE_VOID(801F551C /*mkw:8012E654*/, PPCDisableSpeculation_8012e654, (), ());
 
-PPC_SPR_STUB_BODY(PPCMthid4_8012e684, "PPCMthid4 called (stubbed) - Move To HID4")
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8012E684, PPCMthid4_8012e684, (), ());
+// PPCMthid4 is gone: HID4 is a Broadway (Wii) register. GOQEAF's PPCArch.o (801f5438-801f5548) has no HID4 access.

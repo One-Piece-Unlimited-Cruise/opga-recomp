@@ -7,7 +7,6 @@ struct CpuContext;
 namespace AxDspHle {
 
 void Init();
-void InitForAXOut(CpuContext* ctx);
 void Stop();
 
 uint32_t CheckInit();

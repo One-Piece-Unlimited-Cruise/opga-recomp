@@ -86,3 +86,62 @@
 80213bbc	GXSetCoPlanar	GXGeometry: 1 arg; __GXData+0x204 bit 19; BP 0x61 0xFE080000 (mask) then BP 0x61 genMode +0x204; between GXSetCullMode 80213b94 and __GXSetGenMode 80213bf0
 80213450	GXSetDrawSync	GXMisc: 1 arg (u16 token); OSDisableInterrupts; BP 0x61 (token & 0xFFFF) | 0x48000000 then | 0x47000000; inline GXFlush; OSRestoreInterrupts; bpSentNot +2 = 0; between GXAbortFrame 80213288 and GXDrawDone 80213504
 80213584	GXPixModeSync	GXMisc: no args; BP 0x61 write of __GXData+0x1DC (peCtrl) then bpSentNot +2 = 0; right after GXDrawDone 80213504, before GXPokeAlphaMode 802135a8
+801ff950	DVDReadPrio	asserts on +0x34; DVDReadAbsAsyncPrio(cb, addr, len, +0x30 + off, 0x801FFA68, prio) at 801ff9ec; waits on r13-0x7480 until state +0xC is 0 / -1 / 10; returns +0x20 / -1 / -3
+802030e8	__VIInit	only caller VIInit 802032ec; *(0x800000CC) = mode >> 2; calls getTiming 80203040; writes VI registers 0xCC002000..0xCC00206C
+80203040	getTiming	mode <= 0x1E jump table 0x8035104C; returns 0x80350E58 + {0x44..0x19A}, or *(r13-0x73B4), or 0
+801feb24	DVDLowWaitCoverClose	r13-0x74D8 = cb, r13-0x74C4 = 1, r13-0x74E0 = 0, DICVR = 2
+801febf4	DVDLowStopMotor	DI command 0xE3000000, alarm 0x803657F8 with the timeout handler 801fe5f8
+801fec80	DVDLowRequestError	DI command 0xE0000000, same timeout alarm
+801ff024	DVDLowBreak	r13-0x74E0 = 1, r13-0x74C0 = 1
+801ff038	DVDLowClearCallback	DICVR = 0, returns the old r13-0x74D8, clears r13-0x74C4 / -0x74D8
+801ff098	__DVDLowTestAlarm	returns 1 for 0x803657F8 / 0x80365820, else 0
+801fa284	__OSSetInterruptHandler	extsh r3; lwz r3,-0x7550(r13) (__OSInterruptTable pointer 0x803F8850) at 801fa288; old = table[i] (lwz 801fa294), table[i] = r4 (stw 801fa298), returns old; __OSInterruptInit 801fa2b4 sets the pointer to 0x80003040 (stw 801fa2cc)
+801fc4a0	OSGetCurrentThread	lis r3,0x8000; lwz r3,0xE4(r3); blr (__OSCurrentThread 0x800000E4)
+801fd600	OSGetTime	mftbu r3 / mftb r4 / mftbu r5; cmpw r3,r5; bne 801fd600; blr (OSTime.o, before OSGetTick 801fd618)
+801f5478	PPCHalt	sync; loop at 801f547c: nop / li r3,0 / nop / b 801f547c; called by OSPanic 801f7a90 (801f7b98)
+801fb0e0	OSResetSystem	string "OSResetSystem(): You can't specify..." at 0x80350600; callers 800053e0 (0,0,0), 802599a0 (1,0,0) / (0,0,0)
+801fa2a0	__OSGetInterruptHandler	extsh r3; lwz r3,-0x7550(r13); lwzx r3,r3,r0; blr
+801fc490	OSInitThreadQueue	li r0,0; stw r0,4(r3); stw r0,0(r3); blr; called by __OSThreadInit, DVDInit 801ffcd4, VIInit 80203734, __GXPEInit 802138b0
+801fc4ac	OSIsThreadTerminated	lhz r3,0x2c8(r3); returns 1 when state == 8 (MORIBUND) or 0
+801fd618	OSGetTick	mftb r3; blr
+801fd48c	OSSetThreadPriority	priority 0..31 check, base priority +0x2d4, SetEffectivePriority 801fc604 loop, SelectThread(0) when r13-0x74fc is set
+801fd54c	OSGetThreadPriority	lwz r3,0x2d4(r3); blr
+801f6a54	DCEnable	sync; mfspr HID0; ori 0x4000; mtspr HID0 (801f6a54-801f6a60); called by __OSCacheInit at 801f70c8
+801f6a68	DCInvalidateRange	cmplwi r4,0 / blelr; 32-byte align; dcbi loop at 801f6a84
+801f6a94	DCFlushRange	dcbf loop at 801f6ab0, sc at 801f6abc
+801f6ac4	DCStoreRange	dcbst loop at 801f6ae0, sc at 801f6aec
+801f6af4	DCFlushRangeNoSync	dcbf loop at 801f6b10, no sc
+801f6b20	DCStoreRangeNoSync	dcbst loop at 801f6b3c, no sc; ICInvalidateRange follows at 801f6b4c (no DCZeroRange)
+801f6b4c	ICInvalidateRange	icbi loop at 801f6b68, sync / isync at 801f6b74
+801f6b80	ICFlashInvalidate	HID0 |= 0x800 (ori at 801f6b84)
+801f6b90	ICEnable	isync; HID0 |= 0x8000 (ori at 801f6b98); called by __OSCacheInit at 801f70a8
+801f6c70	LCEnable	bl OSDisableInterrupts 801fa238 / __LCEnable 801f6ba4 / OSRestoreInterrupts 801fa260 at 801f6c80 / 88 / 90
+801f6ca8	LCDisable	dcbi 0xE0000000 x 0x200 (801f6cb4), HID2 &= ~LCE (rlwinm at 801f6cc4)
+801f6cd0	LCLoadBlocks	(destTag r3, srcAddr r4, n r5): DMAU = (r4 & 0x0FFFFFFF) | (r5 >> 2 & 0x1F) at 801f6cdc; DMAL = r3 | (r5 << 2 & 0xC) | 0x12 at 801f6cec
+801f6cf4	LCStoreBlocks	(destAddr r3, srcTag r4, n r5): DMAU from r3 at 801f6d00; DMAL = r4 | .. | 0x2 at 801f6d10
+801f6d18	LCLoadData	loops 128-block LCLoadBlocks 801f6cd0 calls (801f6d70, 801f6d88); returns ((n + 31 >> 5) + 127) >> 7
+801f6dc4	LCStoreData	loops 128-block LCStoreBlocks 801f6cf4 calls (801f6e1c, 801f6e34); returns ((n + 31 >> 5) + 127) >> 7
+801f6e70	LCQueueWait	spins while (HID2 >> 24 & 0xF) > r3 (801f6e70-801f6e7c); directly after LCStoreData (no LCQueueLength)
+801f8ef4	OSFatal	saves r3 / r4 / r5 (801f8f08-801f8f10), stores *fg / *bg / msg to 0x80364A58 / 5C / 60, bl __OSStopAudioSystem 801f697c at 801f8f34, switches to 801f90cc; only caller 802029d8 (DVD fatal path)
+801f5470	PPCSync	sc; blr (801f5470)
+801f548c	PPCMtmmcr0	mtspr MMCR0,r3; blr; called at 801f5730
+801f5494	PPCMtmmcr1	mtspr MMCR1,r3; blr; called at 801f5738
+801f549c	PPCMtpmc1	mtspr PMC1,r3; blr; called at 801f5740
+801f54a4	PPCMtpmc2	mtspr PMC2,r3; blr; called at 801f5748
+801f54ac	PPCMtpmc3	mtspr PMC3,r3; blr; called at 801f5750
+801f54b4	PPCMtpmc4	mtspr PMC4,r3; blr; called at 801f5758
+801f5504	PPCMfhid2	mfspr r3,HID2; blr; OSInit 801f589c clears WPE (rlwinm 801f58a0) and writes back through PPCMthid2
+801f550c	PPCMthid2	mtspr HID2,r3; blr
+801f5514	PPCMtwpar	mtspr WPAR,r3; blr; called by GXInit at 80210adc
+801f551c	PPCDisableSpeculation	bl PPCMfhid0 801f5448; ori 0x200; bl PPCMthid0 801f5450 (801f5528-801f5530)
+80003400	__init_hardware	MSR |= 0x2000 (80003404); bl __OSPSInit 801f5f84 / __OSFPRInit 801f554c / __OSCacheInit 801f707c (80003410-80003418); called by __start at 80003158
+801f5438	PPCMfmsr	mfmsr r3; blr
+801f5440	PPCMtmsr	mtmsr r3; blr
+801f5448	PPCMfhid0	mfspr r3,HID0; blr
+801f5450	PPCMthid0	mtspr HID0,r3; blr
+801f5458	PPCMfl2cr	mfspr r3,L2CR; blr
+801f5460	PPCMtl2cr	mtspr L2CR,r3; blr
+801f5468	PPCMtdec	mtspr DEC,r3; blr; called by OSAlarm 801f61d8..801f6618
+801f54bc	PPCMffpscr	mffs f31 / stfd / lwz r3,0xc(r1) (801f54c4-801f54cc)
+801f54dc	PPCMtfpscr	stw 0,r3 / lfd / mtfsf 0xff (801f54e8-801f54f4)
+801f5544	PPCSetFpNonIEEEMode	mtfsb1 fp_ni; blr

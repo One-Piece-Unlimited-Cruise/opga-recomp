@@ -55,7 +55,7 @@ extern "C" void OS__GetTime_HLE(CpuContext* ctx)
     ctx->gpr[4] = lo;
 }
 
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801AAD5C, OS__GetTime_HLE, (CpuContext* ctx), (ctx));
+PPC_NATIVE_OVERRIDE_VOID(801FD600 /*mkw:801AAD5C*/, OS__GetTime_HLE, (CpuContext* ctx), (ctx));
 
 
 // ----------------------------------------------------------------------------

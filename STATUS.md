@@ -41,19 +41,39 @@ its `/*mkw:…*/` origin. None of them is evidence for OPGA.
 
 ## Milestones
 
-| # | Milestone | State |
-|---|---|---|
-| M0 | Scaffold: identity, manifest, function map, aurora for GameCube | done (2026-12-12) |
-| M1 | `rebind`: runtime SDK bindings re-pointed at GOQEAF, `check-bindings.mjs` clean | first pass done (2026-12-12): 190/190 bindings ok; remaining TODO addresses and unbound registrations in `rebind_report.md` |
-| M2 | Translate + compile + link with the GameCube aurora set | done (2026-12-12): `opga-recomp.exe` links and starts |
-| M3 | Wii-only runtime layers replaced (memory map, boot globals, DVD, IOS / NAND / SC / ES / WPAD / BT / WC24 off) | memory map, boot globals, time base and disc init done (2026-12-12); IOS / NAND / SC / WPAD / BT / WC24 open |
-| M4 | Boot to `main` (OSInit, `[opga] milestone main`) | done (2026-12-12) |
-| M5 | First GX frame, VI | done (2026-12-12): GX frames presented at 60 FPS (memory-card prompt, publisher logo) |
-| M6 | GameCube controller through PAD (aurora::pad), keyboard / mouse mapping | partly done: PAD on aurora with SDL gamepads and keyboard (Dolphin defaults, `OPGA_PAD_SCRIPT` for tests); mouse mapping open |
-| M7 | Audio: AI / DSP / AX or the game's own mixer, ARAM through aurora AR / ARQ, CRI ADX streams | first sound (2026-12-12): GameCube AX microcode HLE (`hle/audio/ax_gc.cpp`); menu sounds, the opening movie's audio and the title music reach the host |
-| M8 | Memory-card saves through CARD (aurora::card) | open |
-| M9 | Sofdec movies (`movie/*.sfd`), title screen, a battle | open |
-| M10 | Launcher: GameCube disc check and extraction (no partitions), memory card instead of NAND / SYSCONF | open |
+Status is `done`, `partial` or `open`. *Date* is the day the status was last confirmed. Details are in the progress
+sections below.
+
+| # | Milestone | Status | Date | Done | Open | Code / evidence |
+|---|---|---|---|---|---|---|
+| M0 | Scaffold: identity, manifest, function map, aurora for GameCube | done | 2026-12-12 | identity, manifest, function map, aurora GameCube set | none | `projects/opga/`, `third_party/aurora` |
+| M1 | `rebind`: runtime SDK bindings re-pointed at GOQEAF, `check-bindings.mjs` clean | done | 2026-12-12 | 0 `OPGA_TODO`, 0 `OPGA_UNBOUND`; 222/222 bindings ok; every other site removed with GOQEAF evidence | none | `tools/m1-gate.mjs`, `projects/opga/rebind_overrides.tsv`, `projects/opga/sdk_names.tsv` |
+| M2 | Translate + compile + link with the GameCube aurora set | done | 2026-12-12 | `opga-recomp.exe` links and starts | none | `tools/build.ps1` |
+| M3 | Wii-only runtime layers replaced (memory map, boot globals, DVD, IOS / NAND / SC / ES / WPAD / BT / WC24 off) | partial | 2026-12-12 | memory map, boot globals, time base, disc init; the IOS / NAND / SC / ES / Bluetooth-SYSCONF HLEs removed (M1) | host-side Wii modules still built (nand_fs, nand_callbacks, the Bluetooth host, WC24, Riivolution) | `runtime/include/guest_abi/guest_region.h` |
+| M4 | Boot to `main` (OSInit, `[opga] milestone main`) | done | 2026-12-12 | `[opga] milestone main` | none | `build/logs/run.log` |
+| M5 | First GX frame, VI | done | 2026-12-12 | GX frames at 60 FPS: memory-card prompt, publisher logo | none | `hle/gx/`, `hle/vi.cpp`; `build/logs/pad_*.png` |
+| M6 | GameCube controller through PAD (aurora::pad), keyboard / mouse mapping | partial | 2026-12-12 | PAD on aurora: SDL gamepads, keyboard (Dolphin defaults), `OPGA_PAD_SCRIPT` for tests | mouse mapping | `hle/opga/pad.cpp` |
+| M7 | Audio: AI / DSP / AX or the game's own mixer, ARAM through aurora AR / ARQ, CRI ADX streams | partial | 2026-12-12 | ARAM layer; GameCube AX microcode HLE; menu sounds, the opening movie's audio and the title music reach the host | output is mono (both voices of a pair mix equally to L and R); `itd` not implemented; not checked by ear | `hle/opga/ar.cpp`, `hle/audio/ax_gc.cpp`; `build/logs/opga_audio.wav` |
+| M8 | Memory-card saves through CARD (aurora::card) | partial | 2026-12-12 | every CARD call the game makes is replaced; host test passes; the game mounts slot A and finds no save | no save written or loaded by the game yet | `hle/storage/card_bridge.cpp`, `hle/opga/card.cpp`; `opga_card_bridge_tests` |
+| M9 | Sofdec movies (`movie/*.sfd`), title screen, a battle | partial | 2026-12-12 | `movie/oga2op.sfd` is read and its audio plays; the Sofdec / ADX logo screen and the title screen ("Press START") draw at 60 FPS with the title music | the movie's picture and a battle not checked | `build/logs/title_screen.png`, `build/logs/middleware_logos.png`, `build/logs/run.log` (dvd reads), `build/logs/opga_audio.wav` |
+| M10 | Launcher: GameCube disc check and extraction (no partitions), memory card instead of NAND / SYSCONF | open | 2026-12-12 | none | the launcher still validates and extracts a Wii disc | `launcher/` |
+
+**Rebind finished (M1, 2026-12-12).** `node tools/m1-gate.mjs` counts the `OPGA_TODO` and `OPGA_UNBOUND` sites left in
+`runtime/` and runs `check-bindings.mjs`; it exits 0 only when both counts are 0 and no binding is bad. It is the gate of
+the M1 point in the open-points loop (`.claude/hooks/opga-loop.mjs add --gate`). Six `opga-recomp` batches (OS-a, OS-b,
+GX, audio, Wii-only, VI/DVD) resolved every site from Ghidra project `opga`:
+- Bound (sdk_names.tsv rows, then rebind): the OSCache.o range / LC functions (the DC range calls now notify the GX
+  texture cache; the locked-cache DMA now copies), PPCArch.o accessors, OSFatal, __OSSetInterruptHandler,
+  OSGetCurrentThread, OSGetTime, PPCHalt and OSResetSystem (both now exit the process instead of hanging).
+- Removed, each with an `unbound` row in `rebind_overrides.tsv` citing the GOQEAF evidence: functions GOQEAF does not
+  link (dead-stripped SDK functions, MKWii jump-table labels, GXDisplayList.o, OSMessage, mutexes, OSJoinThread ...),
+  Wii-only layers (IOS / IPC, NAND / ISFS, SC, ES, Bluetooth SYSCONF, STM / power button, the Wii AX library, AXFX,
+  nw4r), and replacements whose GOQEAF code runs translated instead (DVDReadPrio, __VIInit, __init_hardware, PPCMtdec).
+  Files emptied by the removals were deleted (esp, ios, sc, bt_sysconf, nand_api, nand_async, nand_isfs, os_message,
+  ax_effects).
+- Result: rebind reports 257 mapped sites, 0 unbound, 0 TODO; check-bindings 222/222. Build and ctest pass. A scripted
+  run (LEFT, A, START, A, START, A) shows the memory-card prompt, the Sofdec / ADX logos and the title screen at 60 FPS,
+  with the same menu sounds and title music as before.
 
 **Rebind, first pass (2026-12-12).** `build.ps1 -Stage rebind` re-pointed the runtime at GOQEAF by symbol name
 (`projects/opga/rebind_report.md`): 106 sites (104 addresses) mapped, 255 registrations `OPGA_UNBOUND` (the translated
@@ -331,18 +351,21 @@ level and timing, not by ear.
 
 ## Next steps
 
-1. Play on past the logos with scripted input and note the next screens and any stall.
-2. GX display lists: `GXBeginDisplayList` / `GXEndDisplayList` are not in GOQEAF; check that the runtime's display-list
-   HLEs do not depend on them, and check the remaining GX TODO rows against GOQEAF's `__GXData` layout.
+1. DVD issues found during M1 (vi/dvd batch): `DVDLowReadDiskID` (801FEB50) and the synthetic disc header write the Wii
+   magic 0x5D1C9EA3 at +0x18 (GameCube: 0xC2339F3D at +0x1C); `ResolveAbsRead` tries a raw byte offset before x4, so a
+   GameCube byte offset can land in another file's x4 extent; the `DVDReadAbsAsyncPrio` HLE fails reads past EOF where
+   the translated `DVDReadPrio` callers (80299CA0, 802B5DFC) may round up.
+2. Play on past the title screen with scripted input (START, the main menu, a battle) and note the next screens and any
+   stall.
 3. Audio by ear: listen to `build/logs/opga_audio.wav` (pitch, gaps); find out why the output is mono (both voices of a
    stream pair mix equally to L and R: a sound-mode setting, or PB updates); the initial time delay (`itd`) is not
    implemented.
-4. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
-   resolve the remaining OS / VI / DVD / GX / AX TODO rows (one `opga-recomp` rebind batch per library,
-   `rebind_overrides.tsv` rows citing GOQEAF instructions).
-5. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
-6. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
-7. The launcher (Windows, Linux, macOS) still validates and extracts a Wii disc into `assets/DATA`; teach it the
+4. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`.
+5. Reset: `OSResetSystem` (801FB0E0) is now replaced and exits the process; on a GameCube (0,0,0) / (1,0,0) restart the
+   game. Restart the guest instead (callers 802599A0, 800053E0, 8000312C).
+6. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
+7. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
+8. The launcher (Windows, Linux, macOS) still validates and extracts a Wii disc into `assets/DATA`; teach it the
    GameCube layout and drop the SYSCONF / NAND steps.
 
 ## Temporary debug edits

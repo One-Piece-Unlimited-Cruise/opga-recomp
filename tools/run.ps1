@@ -1,8 +1,8 @@
 # Runs the recompiled OPGA executable for a bounded time and keeps its log.
 #   powershell -File tools/run.ps1 [-Seconds 20] [-Headless] [-Shot] [-ShotAt '10,14'] [-Exe <path>] [-ConfigExtra <toml>]
-# Uses the portable layout of the runtime: build/native/portable.txt marks the root, so Config.toml, NAND,
+# Uses the portable layout of the runtime: build/native/portable.txt marks the root, so Config.toml, the memory card,
 # cache and logs live in build/native/UserData. The disc is served from the extracted GameCube disc data/extract (sys/, files/) at the repo root
-# (paths.dvd_root); NAND saves go to build/native/UserData/nand. Output: build/logs/run.log.
+# (paths.dvd_root); memory-card saves (GCI files) go to build/native/UserData/USA/Card A. Output: build/logs/run.log.
 param(
     [int] $Seconds = 20,
     [switch] $Headless,
@@ -21,28 +21,15 @@ if (-not $Exe) {
 }
 if (-not $Exe -or -not (Test-Path $Exe)) { Write-Error "no game executable under $native (run build.ps1 -Stage compile)"; exit 2 }
 
-# One run at a time: two processes share UserData/nand and build/logs, and the second one gets the game's
-# "error occurred during the process of reading from or writing to the Wii System Memory" screen.
+# One run at a time: two processes would share the memory-card folder and build/logs.
 $exeName = [IO.Path]::GetFileNameWithoutExtension($Exe)
 $running = Get-Process $exeName -ErrorAction SilentlyContinue
-if ($running) { Write-Error "$exeName is already running (pid $($running.Id -join ',')); another run owns UserData/nand and build/logs"; exit 3 }
+if ($running) { Write-Error "$exeName is already running (pid $($running.Id -join ',')); another run owns UserData and build/logs"; exit 3 }
 
 $userData = Join-Path $native 'UserData'
 New-Item -ItemType Directory -Force $userData, (Join-Path $userData 'nand') | Out-Null
 Set-Content -Encoding ascii (Join-Path $native 'portable.txt') 'One Piece: Grand Recompilation portable root (tools/run.ps1)'
-# OPGA's SC library runs translated and reads /shared2/sys/SYSCONF during OSInit (SCInit 802bca5c). Boot also works
-# without it (SCCheckStatus is HLE'd; checked 2026-11-23). Seed it from OPGA_SYSCONF or the local
-# Dolphin NAND until the runtime can
-# generate one (STATUS.md).
-$sysconf = Join-Path $userData 'nand/shared2/sys/SYSCONF'
-if (-not (Test-Path $sysconf)) {
-    $seed = if ($env:OPGA_SYSCONF) { $env:OPGA_SYSCONF } else { Join-Path $data 'dolphin-user/Wii/shared2/sys/SYSCONF' }
-    if (Test-Path $seed) {
-        New-Item -ItemType Directory -Force (Split-Path $sysconf) | Out-Null
-        Copy-Item $seed $sysconf
-        Write-Host "[opga-run] seeded NAND SYSCONF from $seed"
-    } else { Write-Warning "no SYSCONF to seed (set OPGA_SYSCONF); boot continues without one" }
-}
+# No SYSCONF seeding: GOQEAF is a GameCube game with no SC / NAND layer (the Wii SC HLEs were removed in M1).
 $dvd = (Join-Path $data 'extract') -replace '\\', '/'
 $nand = (Join-Path $userData 'nand') -replace '\\', '/'
 @"

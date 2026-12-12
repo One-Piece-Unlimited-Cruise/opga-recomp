@@ -1,6 +1,5 @@
-// Shared NAND/ISFS HLE internals, split across nand_fs.cpp (config, logging, fds, paths),
-// nand_isfs.cpp (IOS_*/ISFS layer), nand_api.cpp (sync NAND* library), and nand_async.cpp (async
-// wrappers, NANDSafeOpen/Close). Anything more than one of those needs is declared here, defined once.
+// Shared NAND/ISFS host internals (nand_fs.cpp: config, logging, fds, paths; nand_callbacks.cpp). GOQEAF itself has no
+// NAND layer; what remains is host-side support still linked by other modules.
 
 #pragma once
 
@@ -178,27 +177,5 @@ enum ISFSResult {
     ISFS_MAXFD = -22,        // Max file descriptors
 };
 
-// ============================================================================
-// ISFS library initialization (defined in nand_isfs.cpp)
-// ============================================================================
-
-int32_t ISFS_OpenLib_Initialize(CpuContext* ctx);
-
-// Shadow-write machinery, defined with the NANDSafeOpen/NANDSafeClose section below.
-std::filesystem::path SafeTempPathFor(const std::filesystem::path& hostPath);
-bool DiscardStaleSafeTemp(const std::filesystem::path& tempPath);
-bool IsHostPathOpen(const std::filesystem::path& hostPath);
-int32_t CommitAndCloseFd(const char* who, int32_t fd, bool missingFdIsError);
-
-// Synchronous NAND library entry points (defined in nand_api.cpp); the async
-// wrappers in nand_async.cpp forward to them.
-extern "C" int32_t NANDOpen_HLE(uint32_t pathPtr, uint32_t fileInfoPtr, uint32_t mode);
-extern "C" int32_t NANDClose_HLE(uint32_t fileInfoPtr);
-extern "C" int32_t NANDRead_HLE(uint32_t fileInfoPtr, uint32_t bufferPtr, uint32_t length);
-extern "C" int32_t NANDWrite_HLE(uint32_t fileInfoPtr, uint32_t bufferPtr, uint32_t length);
-extern "C" int32_t NANDSeek_HLE(uint32_t fileInfoPtr, int32_t offset, int32_t whence);
-extern "C" int32_t NANDGetLength_HLE(uint32_t fileInfoPtr, uint32_t outLengthPtr);
-extern "C" int32_t NANDCreate_HLE(uint32_t pathPtr, uint32_t perm, uint32_t attr);
-extern "C" int32_t NANDDelete_HLE(uint32_t pathPtr);
-extern "C" int32_t NANDCreateDir_HLE(uint32_t pathPtr, uint32_t perm, uint32_t attr);
-extern "C" int32_t NANDGetStatus_HLE(uint32_t pathPtr, uint32_t outStatusPtr);
+// GOQEAF has no NAND / ISFS / IOS layer (no such names in MAP.txt, no /dev/ or NAND strings in main.dol), so the NAND*
+// library, the IOS_* device layer and the async wrappers are gone; rebind_overrides.tsv records each removed address.

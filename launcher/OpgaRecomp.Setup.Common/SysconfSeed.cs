@@ -1,10 +1,9 @@
 namespace OpgaRecomp.Setup.Common;
 
 /// <summary>
-/// One Piece Grand Adventure runs the Wii SC library translated, and SCInit reads <c>/shared2/sys/SYSCONF</c> from the
-/// NAND during OSInit. The runtime answers SCCheckStatus itself (runtime/src/hle/sc.cpp), so the game also boots without
-/// the file (checked 2026-11-23: NANDOpen fails, boot continues to the save check). When the user has one (a Wii or
-/// Dolphin system settings file), setup copies it into the NAND the runtime will use so the game reads real settings.
+/// Left over from the Wii template: One Piece Grand Adventure is a GameCube game with no SC (SYSCONF) or NAND layer
+/// (the runtime's Wii SC / NAND HLEs were removed in M1), so nothing reads this seed. Removing it is part of
+/// milestone M10 (launcher: GameCube disc check, memory card instead of NAND / SYSCONF).
 /// </summary>
 public static class SysconfSeed
 {

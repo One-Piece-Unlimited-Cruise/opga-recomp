@@ -17,26 +17,6 @@
 #include "guest_function_imports.h"
 
 namespace {
-void LinkMutexToThread(uint32_t threadPtr, uint32_t mutexPtr)
-{
-    const uint32_t tail = ::Memory::Read32(threadPtr + kThreadMutexTailOffset);
-    if (tail == 0) {
-        ::Memory::Write32(threadPtr + kThreadMutexQueueOffset, mutexPtr);
-    } else {
-        ::Memory::Write32(tail + kMutexThreadNextOffset, mutexPtr);
-    }
-
-    ::Memory::Write32(mutexPtr + kMutexThreadPrevOffset, tail);
-    ::Memory::Write32(mutexPtr + kMutexThreadNextOffset, 0);
-    ::Memory::Write32(threadPtr + kThreadMutexTailOffset, mutexPtr);
-}
-
-void UnlinkMutexFromThread(uint32_t threadPtr, uint32_t mutexPtr)
-{
-    UnlinkGuestListNode(mutexPtr, kMutexThreadNextOffset, kMutexThreadPrevOffset,
-                        threadPtr + kThreadMutexQueueOffset, threadPtr + kThreadMutexTailOffset);
-}
-
 // Tail-enqueue `thread` on the run queue for `priority` and record which queue
 // it is linked into. Marking the priority pending is a separate step because
 // OSWakeupThread runs its fiber bookkeeping between the two.
@@ -77,22 +57,6 @@ uint32_t PopThreadQueueHead(uint32_t queueAddr, uint32_t head)
     return next;
 }
 
-void PromoteThreadPriority(uint32_t threadPtr, int32_t priority)
-{
-    while (threadPtr != 0) {
-        if (static_cast<int32_t>(::Memory::Read32(threadPtr + kThreadSuspendOffset)) > 0) {
-            return;
-        }
-
-        const int32_t currentPriority =
-            static_cast<int32_t>(::Memory::Read32(threadPtr + kThreadPriorityOffset));
-        if (currentPriority <= priority) {
-            return;
-        }
-
-        threadPtr = SetThreadEffectivePriority(threadPtr, priority);
-    }
-}
 } // namespace
 
 extern "C" void OSWakeupThread_HLE_801aaaa4(CpuContext* ctx);
@@ -536,99 +500,6 @@ PPC_NATIVE_OVERRIDE_VOID(801FD388 /*mkw:801AAAA4*/, OSWakeupThread_HLE_801aaaa4,
 
 extern "C" void OSSleepThread_HLE_801aa9b8(CpuContext* ctx);
 
-extern "C" void OSLockMutex_HLE_801a7ee4(CpuContext* ctx)
-{
-    CpuContext* cpu = ctx ? ctx : &GetPersistentCpuContext();
-    const uint32_t mutexPtr = cpu->gpr[3];
-    if (mutexPtr == 0) {
-        return;
-    }
-
-    const int32_t irqState = OS__DisableInterrupts_801a65ac();
-
-    try {
-        const uint32_t currentThread = ::Memory::Read32(kOSRunningContextAddr);
-        if (currentThread == 0) {
-            OS__RestoreInterrupts_801a65d4(irqState);
-            return;
-        }
-
-        while (true) {
-            const uint32_t ownerThread = ::Memory::Read32(mutexPtr + kMutexOwnerOffset);
-            if (ownerThread == 0) {
-                ::Memory::Write32(mutexPtr + kMutexOwnerOffset, currentThread);
-                const uint32_t count = ::Memory::Read32(mutexPtr + kMutexCountOffset);
-                ::Memory::Write32(mutexPtr + kMutexCountOffset, count + 1u);
-                LinkMutexToThread(currentThread, mutexPtr);
-                break;
-            }
-
-            if (ownerThread == currentThread) {
-                const uint32_t count = ::Memory::Read32(mutexPtr + kMutexCountOffset);
-                ::Memory::Write32(mutexPtr + kMutexCountOffset, count + 1u);
-                break;
-            }
-
-            ::Memory::Write32(currentThread + kThreadMutexOffset, mutexPtr);
-            const int32_t priority =
-                static_cast<int32_t>(::Memory::Read32(currentThread + kThreadPriorityOffset));
-            PromoteThreadPriority(ownerThread, priority);
-
-            cpu->gpr[3] = mutexPtr;
-            OSSleepThread_HLE_801aa9b8(cpu);
-            ::Memory::Write32(currentThread + kThreadMutexOffset, 0);
-        }
-    } catch (const ::Memory::AccessViolation& e) {
-        LogMemoryError(RT_TAG_OS, "OSLockMutex", e);
-    }
-
-    OS__RestoreInterrupts_801a65d4(irqState);
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801A7EE4, OSLockMutex_HLE_801a7ee4, (CpuContext* ctx), (ctx));
-
-extern "C" void OSUnlockMutex_HLE_801a7fc0(CpuContext* ctx)
-{
-    CpuContext* cpu = ctx ? ctx : &GetPersistentCpuContext();
-    const uint32_t mutexPtr = cpu->gpr[3];
-    if (mutexPtr == 0) {
-        return;
-    }
-
-    const int32_t irqState = OS__DisableInterrupts_801a65ac();
-
-    try {
-        const uint32_t currentThread = ::Memory::Read32(kOSRunningContextAddr);
-        if (currentThread == 0) {
-            OS__RestoreInterrupts_801a65d4(irqState);
-            return;
-        }
-
-        if (::Memory::Read32(mutexPtr + kMutexOwnerOffset) == currentThread) {
-            const uint32_t count = ::Memory::Read32(mutexPtr + kMutexCountOffset) - 1u;
-            ::Memory::Write32(mutexPtr + kMutexCountOffset, count);
-            if (count == 0) {
-                UnlinkMutexFromThread(currentThread, mutexPtr);
-                ::Memory::Write32(mutexPtr + kMutexOwnerOffset, 0);
-
-                const int32_t effectivePriority =
-                    static_cast<int32_t>(::Memory::Read32(currentThread + kThreadPriorityOffset));
-                const int32_t basePriority =
-                    static_cast<int32_t>(::Memory::Read32(currentThread + kThreadBasePriorityOffset));
-                if (effectivePriority < basePriority) {
-                    const int32_t recomputedPriority = ComputeThreadEffectivePriority(currentThread);
-                    ::Memory::Write32(currentThread + kThreadPriorityOffset,
-                                      static_cast<uint32_t>(recomputedPriority));
-                }
-
-                cpu->gpr[3] = mutexPtr;
-                OSWakeupThread_HLE_801aaaa4(cpu);
-            }
-        }
-    } catch (const ::Memory::AccessViolation& e) {
-        LogMemoryError(RT_TAG_OS, "OSUnlockMutex", e);
-    }
-
-    OS__RestoreInterrupts_801a65d4(irqState);
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801A7FC0, OSUnlockMutex_HLE_801a7fc0, (CpuContext* ctx), (ctx));
+// OSLockMutex / OSUnlockMutex HLEs removed: GOQEAF links neither. OSSleepThread 801fd29c and OSWakeupThread 801fd388
+// have no caller in OSMutex.o except __OSUnlockAllMutex 801fada0 (bl at 801fade8), and OSInitThreadQueue 801fc490 has no OSInitMutex caller.
 

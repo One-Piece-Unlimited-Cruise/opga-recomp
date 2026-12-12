@@ -580,9 +580,10 @@ void VI_HLE_SetXfbReady(uint32_t xfbAddr) {
     }
 }
 
-// VIInit (0x801B94A4) and its lower-level helper __VIInit (0x801B9294) both
-// program MMIO at 0xCC0020xx on hardware. We skip all hardware access and seed
-// the same defaults instead, so the two entry points share one body.
+// VIInit programs MMIO at 0xCC0020xx on hardware. We skip all hardware access
+// and seed the same defaults instead. GOQEAF's static __VIInit (802030E8) and
+// its getTiming (80203040, whose jump-table cases are the RVL "VIInit_caseD_*"
+// pieces) are called only from VIInit, which this HLE replaces whole.
 static void SeedViStateForInit(CpuContext* ctx, const char* who)
 {
     RT_LOG(RT_TAG_VI) << who << " called: seeding VI state (HLE)" << std::endl;
@@ -598,37 +599,6 @@ extern "C" void VIInit_HLE_801b94a4(CpuContext* ctx)
     SeedViStateForInit(ctx, "VIInit_801b94a4");
 }
 PPC_NATIVE_OVERRIDE_VOID(802032EC /*mkw:801B94A4*/, VIInit_HLE_801b94a4, (CpuContext* ctx), (ctx));
-
-extern "C" void __VIInit_HLE_801b9294(CpuContext* ctx)
-{
-    SeedViStateForInit(ctx, "__VIInit_801b9294");
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801B9294, __VIInit_HLE_801b9294, (CpuContext* ctx), (ctx));
-
-// -----------------------------------------------------------------------------
-// Helper stubs referenced by VIInit switch cases (case D variants).
-// These are hardware-specific; treat as no-ops to keep control flow intact.
-// -----------------------------------------------------------------------------
-extern "C" void VIInit_caseD_0_HLE_801b9934(CpuContext* ctx)
-{
-    (void)ctx;
-    RT_LOG(RT_TAG_VI) << "VIInit_caseD_0_801b9934 stubbed" << std::endl;
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801B9934, VIInit_caseD_0_HLE_801b9934, (CpuContext* ctx), (ctx));
-
-extern "C" void VIInit_caseD_1_HLE_801b993c(CpuContext* ctx)
-{
-    (void)ctx;
-    RT_LOG(RT_TAG_VI) << "VIInit_caseD_1_801b993c stubbed" << std::endl;
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801B993C, VIInit_caseD_1_HLE_801b993c, (CpuContext* ctx), (ctx));
-
-extern "C" void VIInit_caseD_2_HLE_801b9944(CpuContext* ctx)
-{
-    (void)ctx;
-    RT_LOG(RT_TAG_VI) << "VIInit_caseD_2_801b9944 stubbed" << std::endl;
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801B9944, VIInit_caseD_2_HLE_801b9944, (CpuContext* ctx), (ctx));
 
 // -----------------------------------------------------------------------------
 // VISetPreRetraceCallback (0x801B90F4)
@@ -666,15 +636,9 @@ extern "C" void VISetPostRetraceCallback_HLE_801b9138(CpuContext* ctx)
 }
 PPC_NATIVE_OVERRIDE_VOID(80202FFC /*mkw:801B9138*/, VISetPostRetraceCallback_HLE_801b9138, (CpuContext* ctx), (ctx));
 
-// -----------------------------------------------------------------------------
-// VIGetDTVStatus (0x801BAD38)
-// Reads DTV status from VI hardware (MMIO 0xCC00206E). Stub to "not ready".
-// -----------------------------------------------------------------------------
-extern "C" void VIGetDTVStatus_HLE_801bad38(CpuContext* ctx)
-{
-    ViSetR3(ctx, 0); // return 0 -> not ready / disabled
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801BAD38, VIGetDTVStatus_HLE_801bad38, (CpuContext* ctx), (ctx));
+// GOQEAF's April 2004 VI has no VIGetDTVStatus: VIGetTvFormat (80204BF8) is followed by
+// __VIDisplayPositionToXY (80204C60). OS font (801F9994 / 801F9D1C / 801F9F98) and
+// 8020E850 read 0xCC00206E directly.
 
 // -----------------------------------------------------------------------------
 // VIConfigure & related helpers: translate GXRenderModeObj into guest globals.
@@ -773,19 +737,9 @@ extern "C" void VISetNextFrameBuffer_HLE_801baab8(CpuContext* ctx)
 }
 PPC_NATIVE_OVERRIDE_VOID(80204930 /*mkw:801BAAB8*/, VISetNextFrameBuffer_HLE_801baab8, (CpuContext* ctx), (ctx));
 
-extern "C" void VIGetNextFrameBuffer_HLE_801bab24(CpuContext* ctx)
-{
-    uint32_t fb = 0;
-    {
-        std::lock_guard<std::mutex> lock(g_viMutex);
-        EnsureInitializedLocked();
-        // Return PENDING value - what was set by VISetNextFrameBuffer
-        fb = g_vi.pendingNextFrameBuffer;
-    }
-    ViSetR3(ctx, fb);
-    VI_HLE_PollRetrace(ctx);
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801BAB24, VIGetNextFrameBuffer_HLE_801bab24, (CpuContext* ctx), (ctx));
+// VIGetNextFrameBuffer was dead-stripped from GOQEAF: VISetNextFrameBuffer (80204930..80204998)
+// is followed directly by VISetBlack (8020499C), and only VIFlush (80204904) reads bufAddr
+// (0x80365988 + 0x120).
 
 extern "C" void VISetBlack_HLE_801bab2c(CpuContext* ctx)
 {

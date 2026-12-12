@@ -291,26 +291,8 @@ extern "C" void GX__InitTexObj_801707f8(uint32_t oa, uint32_t da, uint32_t w, ui
 
 PPC_NATIVE_OVERRIDE_VOID(80214EB0 /*mkw:801707F8*/, GX__InitTexObj_801707f8, (uint32_t oa, uint32_t da, uint32_t w, uint32_t h, uint32_t f, uint32_t ws, uint32_t wt, uint32_t m), (oa, da, w, h, f, ws, wt, m));
 
-extern "C" void GX__InitTexObj_switch_80170938(uint32_t oa, uint32_t da, uint32_t w, uint32_t h, uint32_t f, uint32_t ws, uint32_t wt, uint32_t m) { GX__InitTexObj_801707f8(oa, da, w, h, f, ws, wt, m); }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80170938, GX__InitTexObj_switch_80170938, (uint32_t oa, uint32_t da, uint32_t w, uint32_t h, uint32_t f, uint32_t ws, uint32_t wt, uint32_t m), (oa, da, w, h, f, ws, wt, m));
-
-extern "C" void GX__InitTexObj_caseD_0_8017093c(uint32_t oa, uint32_t da, uint32_t w, uint32_t h, uint32_t f, uint32_t ws, uint32_t wt, uint32_t m) { GX__InitTexObj_801707f8(oa, da, w, h, f, ws, wt, m); }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8017093C, GX__InitTexObj_caseD_0_8017093c, (uint32_t oa, uint32_t da, uint32_t w, uint32_t h, uint32_t f, uint32_t ws, uint32_t wt, uint32_t m), (oa, da, w, h, f, ws, wt, m));
-
-extern "C" void GX__InitTexObj_caseD_1_80170950(uint32_t oa, uint32_t da, uint32_t w, uint32_t h, uint32_t f, uint32_t ws, uint32_t wt, uint32_t m) { GX__InitTexObj_801707f8(oa, da, w, h, f, ws, wt, m); }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80170950, GX__InitTexObj_caseD_1_80170950, (uint32_t oa, uint32_t da, uint32_t w, uint32_t h, uint32_t f, uint32_t ws, uint32_t wt, uint32_t m), (oa, da, w, h, f, ws, wt, m));
-
-extern "C" void GX__InitTexObj_caseD_3_80170964(uint32_t oa, uint32_t da, uint32_t w, uint32_t h, uint32_t f, uint32_t ws, uint32_t wt, uint32_t m) { GX__InitTexObj_801707f8(oa, da, w, h, f, ws, wt, m); }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80170964, GX__InitTexObj_caseD_3_80170964, (uint32_t oa, uint32_t da, uint32_t w, uint32_t h, uint32_t f, uint32_t ws, uint32_t wt, uint32_t m), (oa, da, w, h, f, ws, wt, m));
-
-extern "C" void GX__InitTexObj_caseD_6_80170978(uint32_t oa, uint32_t da, uint32_t w, uint32_t h, uint32_t f, uint32_t ws, uint32_t wt, uint32_t m) { GX__InitTexObj_801707f8(oa, da, w, h, f, ws, wt, m); }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80170978, GX__InitTexObj_caseD_6_80170978, (uint32_t oa, uint32_t da, uint32_t w, uint32_t h, uint32_t f, uint32_t ws, uint32_t wt, uint32_t m), (oa, da, w, h, f, ws, wt, m));
-
-extern "C" void GX__InitTexObj_caseD_e_8017098c(uint32_t oa, uint32_t da, uint32_t w, uint32_t h, uint32_t f, uint32_t ws, uint32_t wt, uint32_t m) { GX__InitTexObj_801707f8(oa, da, w, h, f, ws, wt, m); }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8017098C, GX__InitTexObj_caseD_e_8017098c, (uint32_t oa, uint32_t da, uint32_t w, uint32_t h, uint32_t f, uint32_t ws, uint32_t wt, uint32_t m), (oa, da, w, h, f, ws, wt, m));
-
-extern "C" void GX__InitTexObj_caseD_7_801709a0(uint32_t oa, uint32_t da, uint32_t w, uint32_t h, uint32_t f, uint32_t ws, uint32_t wt, uint32_t m) { GX__InitTexObj_801707f8(oa, da, w, h, f, ws, wt, m); }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801709A0, GX__InitTexObj_caseD_7_801709a0, (uint32_t oa, uint32_t da, uint32_t w, uint32_t h, uint32_t f, uint32_t ws, uint32_t wt, uint32_t m), (oa, da, w, h, f, ws, wt, m));
+// No HLE at the MKWii GXInitTexObj jump-table labels (80170938 switch, cases 8017093C-801709A0): GOQEAF GXInitTexObj
+// (80214EB0) is one function and is bound above.
 
 // ============================================================================
 // Texture Object Configuration
@@ -372,7 +354,8 @@ extern "C" void GX__InitTexObjWrapMode_80170b50(uint32_t oa, uint32_t ws, uint32
     });
 }
 
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80170B50, GX__InitTexObjWrapMode_80170b50, (uint32_t oa, uint32_t ws, uint32_t wt), (oa, ws, wt));
+// Not registered: GOQEAF does not link GXInitTexObjWrapMode (GXInitTexObjLOD blr 802152A4 -> GXGetTexObjFmt
+// 802152A8). The body stays for gx_texture_binding_tests.cpp.
 
 extern "C" void GX__InitTexObjTlut_80170b64(uint32_t oa, uint32_t tl) {
     InitTexObjSplit(oa, [=] {
@@ -390,7 +373,8 @@ extern "C" void GX__InitTexObjTlut_80170b64(uint32_t oa, uint32_t tl) {
     });
 }
 
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80170B64, GX__InitTexObjTlut_80170b64, (uint32_t oa, uint32_t tl), (oa, tl));
+// Not registered: GOQEAF does not link GXInitTexObjTlut (GXInitTexObjLOD blr 802152A4 -> GXGetTexObjFmt 802152A8;
+// GXInitTexObjCI stores the TLUT name itself: stw r31,0x18(r30) at 80215128). The body stays for gx_texture_binding_tests.cpp.
 
 // GXInitTexObjFilter - sets mag/min filter modes
 extern "C" void GX__InitTexObjFilter_80170b6c(uint32_t oa, uint32_t minFilter, uint32_t magFilter) {
@@ -420,7 +404,8 @@ extern "C" void GX__InitTexObjFilter_80170b6c(uint32_t oa, uint32_t minFilter, u
     });
 }
 
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80170B6C, GX__InitTexObjFilter_80170b6c, (uint32_t oa, uint32_t minFilter, uint32_t magFilter), (oa, minFilter, magFilter));
+// Not registered: GOQEAF does not link GXInitTexObjFilter (GXInitTexObjLOD blr 802152A4 -> GXGetTexObjFmt 802152A8).
+// The body stays for gx_texture_binding_tests.cpp.
 
 // GXInitTexObjLODBias - sets LOD bias value
 extern "C" void GX__InitTexObjLODBias_80170b94(uint32_t oa, float bias) {
@@ -451,7 +436,8 @@ extern "C" void GX__InitTexObjLODBias_80170b94(uint32_t oa, float bias) {
     });
 }
 
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80170B94, GX__InitTexObjLODBias_80170b94, (uint32_t oa, float bias), (oa, bias));
+// Not registered: GOQEAF does not link GXInitTexObjLODBias (GXInitTexObjLOD blr 802152A4 -> GXGetTexObjFmt 802152A8).
+// The body stays for gx_texture_binding_tests.cpp.
 
 extern "C" void GX__InitTexObjUserData_80170be8(uint32_t oa, uint32_t userData) {
     InitTexObjSplit(oa, [=] {
@@ -469,8 +455,8 @@ extern "C" void GX__InitTexObjUserData_80170be8(uint32_t oa, uint32_t userData) 
     });
 }
 
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80170BE8, GX__InitTexObjUserData_80170be8,
-              (uint32_t oa, uint32_t userData), (oa, userData));
+// Not registered: GOQEAF does not link GXInitTexObjUserData (GXInitTexObjLOD blr 802152A4 -> GXGetTexObjFmt
+// 802152A8). The body stays for gx_texture_binding_tests.cpp.
 
 // ============================================================================
 // Texture Loading
@@ -769,7 +755,8 @@ extern "C" void GX__GetTexObjAll_80170bf8(uint32_t oa, uint32_t dp, uint32_t wp,
     }
     if (dp) Memory::Write32(dp, meta.dataAddr); if (wp) Memory::Write16(wp, meta.width); if (hp) Memory::Write16(hp, meta.height); if (fp) Memory::Write32(fp, meta.format); if (wsp) Memory::Write32(wsp, meta.wrapS); if (wtp) Memory::Write32(wtp, meta.wrapT); if (mp) Memory::Write8(mp, meta.mipmap ? 1 : 0);
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80170BF8, GX__GetTexObjAll_80170bf8, (uint32_t oa, uint32_t dp, uint32_t wp, uint32_t hp, uint32_t fp, uint32_t wsp, uint32_t wtp, uint32_t mp), (oa, dp, wp, hp, fp, wsp, wtp, mp));
+// Not registered: GOQEAF does not link GXGetTexObjAll (GXInitTexObjLOD ends with blr at 802152A4, then
+// GXGetTexObjFmt 802152A8 and GXGetTexObjMipMap 802152B0). The body stays for gx_texture_binding_tests.cpp.
 
 extern "C" void GX__GetTexObjLODAll_80170cbc(uint32_t oa, uint32_t mifp, uint32_t mafp, uint32_t milp, uint32_t malp, uint32_t lbp, uint32_t bcp, uint32_t elp, uint32_t map) {
     GX_SYNC_INLINE();
@@ -785,7 +772,8 @@ extern "C" void GX__GetTexObjLODAll_80170cbc(uint32_t oa, uint32_t mifp, uint32_
     }
     if (mifp) Memory::Write32(mifp, meta.minFilter); if (mafp) Memory::Write32(mafp, meta.magFilter); if (milp) Memory::WriteFloat32(milp, meta.minLod); if (malp) Memory::WriteFloat32(malp, meta.maxLod); if (lbp) Memory::WriteFloat32(lbp, meta.lodBias); if (bcp) Memory::Write8(bcp, meta.biasClamp ? 1 : 0); if (elp) Memory::Write8(elp, meta.edgeLod ? 1 : 0); if (map) Memory::Write32(map, meta.maxAniso);
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80170CBC, GX__GetTexObjLODAll_80170cbc, (uint32_t oa, uint32_t mifp, uint32_t mafp, uint32_t milp, uint32_t malp, uint32_t lbp, uint32_t bcp, uint32_t elp, uint32_t map), (oa, mifp, mafp, milp, malp, lbp, bcp, elp, map));
+// Not registered: GOQEAF does not link GXGetTexObjLODAll (GXGetTexObjMipMap 802152B0 is followed by
+// GXLoadTexObjPreLoaded 802152C8). The body stays for runtime/tests/gx_texture_binding_tests.cpp.
 
 // ============================================================================
 // TLUT (Texture Lookup Table)
@@ -824,8 +812,5 @@ extern "C" void GX__InvalidateTexAll_80171110() {
 }
 PPC_NATIVE_OVERRIDE_VOID(80215694 /*mkw:80171110*/, GX__InvalidateTexAll_80171110, (), ());
 
-extern "C" void GX__SetTexCoordScaleManually_80171180(uint32_t c, uint32_t en, uint32_t ss, uint32_t ts) { GxWorker::Run([c, en, ss, ts] { GXSetTexCoordScaleManually((GXTexCoordID)c, (GXBool)en, (u16)ss, (u16)ts); }); try{ uint32_t gd=Memory::Read32(kGXDataPtrAddr); if(gd){ Memory::Write32(gd+GxDataOffset(0x5E4u), (Memory::Read32(gd+GxDataOffset(0x5E4u))&~(1u<<c))|((en&1u)<<c)); if(en){ uint32_t sa=gd+GxDataOffset(0x108u)+c*4u, ta=gd+GxDataOffset(0x128u)+c*4u; Memory::Write32(sa, (Memory::Read32(sa)&0xFFFF0000u)|((ss-1)&0xFFFFu)); Memory::Write32(ta, (Memory::Read32(ta)&0xFFFF0000u)|((ts-1)&0xFFFFu)); Memory::Write16(gd+2, 0); } } }catch(...){} }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80171180, GX__SetTexCoordScaleManually_80171180, (uint32_t c, uint32_t en, uint32_t ss, uint32_t ts), (c, en, ss, ts));
-
-extern "C" void GX__SetTexCoordBias_801711fc(uint32_t c, uint32_t se, uint32_t te) { GxWorker::Run([c, se, te] { GXSetTexCoordBias((GXTexCoordID)c, (GXBool)se, (GXBool)te); }); try{ uint32_t gd=Memory::Read32(kGXDataPtrAddr); if(gd){ uint32_t sa=gd+GxDataOffset(0x108u)+c*4u, ta=gd+GxDataOffset(0x128u)+c*4u; Memory::Write32(sa, (Memory::Read32(sa)&0xFFFEFFFFu)|((se&1u)<<16)); Memory::Write32(ta, (Memory::Read32(ta)&0xFFFEFFFFu)|((te&1u)<<16)); if(Memory::Read32(gd+GxDataOffset(0x5E4u))&(1u<<c)) Memory::Write16(gd+2, 0); } }catch(...){} }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801711FC, GX__SetTexCoordBias_801711fc, (uint32_t c, uint32_t se, uint32_t te), (c, se, te));
+// No GXSetTexCoordScaleManually / GXSetTexCoordBias HLE: GOQEAF does not link them (GXSetTlutRegionCallback 802156F0
+// runs straight into __SetSURegs 80215704).

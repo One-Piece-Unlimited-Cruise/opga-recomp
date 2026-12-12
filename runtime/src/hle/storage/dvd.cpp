@@ -928,7 +928,9 @@ extern "C" int32_t DVDReadPrio_8015E834(uint32_t fileInfoPtr, uint32_t bufferPtr
 
     return static_cast<int32_t>(uLength);
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 8015E834, DVDReadPrio_8015E834, int32_t, (uint32_t f, uint32_t b, int32_t l, int32_t o, int32_t p), (f, b, l, o, p));
+// Not registered: GOQEAF's DVDReadPrio (801FF950) runs translated. It calls the DVDReadAbsAsyncPrio
+// HLE below with startAddr (+0x30) + offset and returns -1 on a fatal state, -3 on cancel; this
+// helper returns kDvdFatalError (-3) for every failure. It stays as DVDReadAsyncPrio's read body.
 
 // 0x8015E74C -> DVDReadAsyncPrio (internal)
 // HLE: perform synchronous read and invoke callback immediately.
@@ -1020,13 +1022,8 @@ PPC_NATIVE_OVERRIDE(802018A4 /*mkw:801628CC*/, DVD__ReadAbsAsyncPrio_HLE_801628c
 // Low-Level / Core DVD (The "Magic" Handlers)
 // ============================================================================
 
-// 0x80164848 -> DVDLowInit
-extern "C" int32_t DVDLowInit_80164848() {
-    // Just ensure init is done
-    DVDInit_8015EA1C(); 
-    return 1;
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 80164848, DVDLowInit_80164848, int32_t, (), ());
+// DVDLowInit is RVL-only (IOS /dev/di); the GameCube DVD library initialises the DI registers
+// inside DVDInit (801FFC68), so GOQEAF has no counterpart.
 
 // DVDLowInquiry(DVDDriveInfo* info, DVDLowCallback cb); reports a retail drive.
 extern "C" int32_t DVDLowInquiry_80165A30(uint32_t driveInfoPtr, uint32_t callback)
@@ -1068,7 +1065,7 @@ extern "C" int32_t DVDLowSeek_801664E0(uint32_t offset, uint32_t callback) {
 }
 PPC_NATIVE_OVERRIDE(801FEA90 /*mkw:801664E0*/, DVDLowSeek_801664E0, int32_t, (uint32_t o, uint32_t c), (o, c));
 
-// 0x80166330 -> DVDLowRead (And 0x80165708 UnencryptedRead)
+// 0x80166330 -> DVDLowRead
 // The game calls this to read the Disk Header (offset 0) or raw data.
 extern "C" int32_t DVDLowRead_80166330(uint32_t buffer, uint32_t length, uint32_t offset, uint32_t callback)
 {
@@ -1129,19 +1126,8 @@ extern "C" int32_t DVDLowRead_80166330(uint32_t buffer, uint32_t length, uint32_
 }
 PPC_NATIVE_OVERRIDE(801FE7F8 /*mkw:80166330*/, DVDLowRead_80166330, int32_t, (uint32_t b, uint32_t l, uint32_t o, uint32_t c), (b, l, o, c));
 
-// UnencryptedRead has the same completion and failure contract as DVDLowRead.
-extern "C" int32_t DVDLowUnencryptedRead_80165708(uint32_t b, uint32_t l, uint32_t o, uint32_t c) {
-    return DVDLowRead_80166330(b, l, o, c);
-}
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 80165708, DVDLowUnencryptedRead_80165708, int32_t, (uint32_t b, uint32_t l, uint32_t o, uint32_t c), (b, l, o, c));
-
-// ============================================================================
-// Other Necessary Stubs
-// ============================================================================
-
-extern "C" int32_t DVDCheckDevice_801643FC() { return 1; } // Ready
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 801643FC, DVDCheckDevice_801643FC, int32_t, (), ());
-
-extern "C" int32_t DVDLowClearCoverInterrupt_80166964(uint32_t cb) { return 1; }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 80166964, DVDLowClearCoverInterrupt_80166964, int32_t, (uint32_t cb), (cb));
+// DVDLowUnencryptedRead, __DVDCheckDevice and DVDLowClearCoverInterrupt are RVL-only (IOS DI
+// ioctls). GOQEAF's low layer (801FE668..801FF098) has DVDLowRead / Seek / WaitCoverClose 801FEB24
+// / ReadDiskID / StopMotor 801FEBF4 / RequestError 801FEC80 / Inquiry / Audio* / Reset / Break
+// 801FF024 / ClearCallback 801FF038 / __DVDLowSetWAType and none of the three.
 

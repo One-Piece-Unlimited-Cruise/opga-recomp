@@ -394,44 +394,7 @@ extern "C" void OS_HLE_EndDeferredGuestCallbacks()
     DecrementSchedulerDisableCount();
 }
 
-// HLE implementation replacing the translated version. Keeps the original
-// field writes and InsertAlarm call but avoids the bad self-linked queue state.
-extern "C" void OS__SetPeriodicAlarm_801a08e0(CpuContext* ctx)
-{
-    CpuContext* cpu = ctx ? ctx : &GetPersistentCpuContext();
-    if (!cpu) {
-        return;
-    }
-
-    SanitizeAlarmQueue(cpu);
-
-    const uint32_t alarm = cpu->gpr[3];
-    const uint32_t startHi = cpu->gpr[5];
-    const uint32_t startLo = cpu->gpr[6];
-    const uint32_t periodHi = cpu->gpr[7];
-    const uint32_t periodLo = cpu->gpr[8];
-    const uint32_t handler = cpu->gpr[9];
-
-    const int32_t level = OS__DisableInterrupts_801a65ac();
-
-    Memory::Write32(alarm + kAlarmPeriodLoOffset, periodLo);
-    Memory::Write32(alarm + kAlarmPeriodHiOffset, periodHi);
-
-    cpu->gpr[3] = startHi;
-    cpu->gpr[4] = startLo;
-    OPGA_TODO(MKW_GUEST_FUNC, 801AADE0)(cpu);
-    Memory::Write32(alarm + 0x20u, cpu->gpr[3]);
-    Memory::Write32(alarm + 0x24u, cpu->gpr[4]);
-
-    cpu->gpr[3] = alarm;
-    cpu->gpr[5] = 0;
-    cpu->gpr[6] = 0;
-    cpu->gpr[7] = handler;
-    MKW_GUEST_FUNC(801F6080 /*mkw:801A0620*/)(cpu);
-
-    cpu->gpr[3] = static_cast<uint32_t>(OS__RestoreInterrupts_801a65d4(level));
-}
-
-// Register the function
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801A08E0, OS__SetPeriodicAlarm_801a08e0, (CpuContext* ctx), (ctx));
+// OSSetPeriodicAlarm HLE removed: GOQEAF dead-stripped it (OSSetAlarm 801f62d0 is followed directly by OSCancelAlarm
+// 801f6338), and __OSTimeToSystemTime, which it called, is not in GOQEAF either (OSTime.o: OSGetTime 801fd600, OSGetTick
+// 801fd618, __OSGetSystemTime 801fd620, GetDates 801fd684).
 
