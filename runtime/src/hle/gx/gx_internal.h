@@ -56,13 +56,22 @@ bool is_offscreen() noexcept;
 }
 
 // --- Constants ---
-const uint32_t kGXDataPtrAddr = OPGA_TODO(MKW_GADDR, 803886C8);
+// __GXData on a GameCube (GOQEAF: the struct at 0x80365DE0, pointer at 0x803FD698 = r2-0x3928) is 0x5B0 bytes.
+// The GX HLE was written against the RVL layout (0x600 bytes), which has 0x50 more bytes between +0x80 and +0x108:
+// fields below +0x80 (vNum +0x2, cpEnable +0x8, +0x7C) are at the same offset, and every field the HLE uses at RVL
+// +0x108 or later sits 0x50 lower (GOQEAF GXInit 80210A14: +0x120 = 0x27000000, +0x124 = 0x0F0000FF, +0x204 = 0,
+// zOffset / zScale +0x50C / +0x510, inDispList / dlSaveContext / abtWaitPECopy +0x5A8..+0x5AA, +0x594 / +0x598;
+// RVL +0x170, +0x174, +0x254, +0x55C / +0x560, +0x5F8..+0x5FA, +0x5E4 / +0x5E8). Write RVL offsets through this.
+constexpr uint32_t kGXDataSize = 0x5B0u;
+constexpr uint32_t GxDataOffset(uint32_t rvlOffset) { return rvlOffset < 0x80u ? rvlOffset : rvlOffset - 0x50u; }
+static_assert(GxDataOffset(0x5FCu) == 0x5ACu && GxDataOffset(0x108u) == 0xB8u && GxDataOffset(0x7Cu) == 0x7Cu);
+const uint32_t kGXDataPtrAddr = MKW_GADDR(803FD698 /*mkw:803886C8*/);
 const uint32_t kDlFifoAddr = OPGA_TODO(MKW_GADDR, 80344090);
 const uint32_t kDlWritePtrAddr = OPGA_TODO(MKW_GADDR, 803440A4);
 const uint32_t kDlCountAddr = OPGA_TODO(MKW_GADDR, 803440AC);
 constexpr uint32_t kDlWrapFlagOffset = 0x20;
 constexpr uint32_t kMaxTluts = 20;
-const uint32_t kGxDrawDoneFlagAddr = OPGA_TODO(MKW_GADDR, 803867D8);
+const uint32_t kGxDrawDoneFlagAddr = MKW_GADDR(803F8B30 /*mkw:803867D8*/);
 
 // --- External Declarations ---
 extern "C" void GXInitTexObjTlut(GXTexObj* obj, u32 tlut);

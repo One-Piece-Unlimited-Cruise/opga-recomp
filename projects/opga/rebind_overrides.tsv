@@ -9,3 +9,9 @@
 80386668	803F8950	ResumeFromHere = r13-0x7450: stateReady 80200c24 switches on it and clears it (stw 0 at the end of that branch)
 80386670	803F8938	PausingFlag = r13-0x7468: stateReady 80200c24 sets it to 1 when PauseFlag (r13-0x746C) is set, together with executing = 0
 803866F0	803F8928	executing = r13-0x7478: stateReady 80200c24 stores the popped command block / &DummyCommandBlock 0x803658A0 there
+803886C8	803FD698	__GXData pointer = r2-0x3928 (sdata2; holds 0x80365DE0): GXInit 80210a14 loads it for every GXData write
+803437C0	80365DE0	__GXData struct (0x5B0 bytes on GameCube): the initial value of the pointer at 0x803FD698 in the DOL
+80343740	80365D60	GXInit's FIFO object: passed to GXInitFifoBase 80211a80, __GXSetCPUFifo / GP and returned by GXInit 80210a14
+803867C4	803F8B10	__GXCurrentThread = r13-0x7290: __GXFifoInit 80211e74 stores OSGetCurrentThread() there (80211ea0)
+803867D0	803F8B34	PE thread queue = r13-0x726C: __GXPEInit 80213880 OSInitThreadQueue (802138ac), GXFinishInterruptHandler 80213800 OSWakeupThread (80213864)
+803867D8	803F8B30	draw-done flag (byte) = r13-0x7270: GXFinishInterruptHandler 80213800 stb 1 (8021382c)

@@ -11,14 +11,14 @@
   ],
   "starts": 10963,
   "thunkRunSeeds": 258,
-  "named": 557,
+  "named": 558,
   "bySrc": {
     "pattern": 36,
     "fixed": 4,
-    "manual": 11,
-    "dsy": 506
+    "manual": 13,
+    "dsy": 505
   },
-  "sdkNamed": 506,
+  "sdkNamed": 505,
   "sdkAmbiguousNames": 21,
   "notStarts": 11,
   "dataPointerSeeds": 1284,

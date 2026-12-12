@@ -27,9 +27,8 @@ extern "C" uint32_t GX__Init_8016b850(uint32_t fifoBase, uint32_t fifoSize)
 {
     OPGA_MILESTONE("main");
     GX_SYNC_INLINE();
-    const uint32_t kFifoObjAddr = OPGA_TODO(MKW_GADDR, 80343740);
-    const uint32_t kGXDataAddr = OPGA_TODO(MKW_GADDR, 803437C0);
-    constexpr uint32_t kGXDataSize = 0x600u;
+    const uint32_t kFifoObjAddr = MKW_GADDR(80365D60 /*mkw:80343740*/);
+    const uint32_t kGXDataAddr = MKW_GADDR(80365DE0 /*mkw:803437C0*/);
 
     GXInit(GuestToHostPtr(fifoBase, fifoSize), fifoSize);
     InvalidateTexObjLoads();
@@ -39,12 +38,12 @@ extern "C" uint32_t GX__Init_8016b850(uint32_t fifoBase, uint32_t fifoSize)
         for (uint32_t offset = 0; offset < kGXDataSize; offset += 4) {
             Memory::Write32(kGXDataAddr + offset, 0);
         }
-        Memory::Write8(kGXDataAddr + 0x5f8, 0);
-        Memory::Write8(kGXDataAddr + 0x5f9, 1);
-        Memory::Write8(kGXDataAddr + 0x5fa, 1);
-        Memory::Write32(kGXDataAddr + 0x5e4, 0);
-        Memory::Write32(kGXDataAddr + 0x5e8, 0);
-        Memory::Write32(kGXDataAddr + 0x5fc, 0);
+        Memory::Write8(kGXDataAddr + GxDataOffset(0x5f8u), 0);
+        Memory::Write8(kGXDataAddr + GxDataOffset(0x5f9u), 1);
+        Memory::Write8(kGXDataAddr + GxDataOffset(0x5fau), 1);
+        Memory::Write32(kGXDataAddr + GxDataOffset(0x5e4u), 0);
+        Memory::Write32(kGXDataAddr + GxDataOffset(0x5e8u), 0);
+        Memory::Write32(kGXDataAddr + GxDataOffset(0x5fcu), 0);
         Memory::Write32(kGXDataPtrAddr, kGXDataAddr);
         // GXData+0x5F8 was just cleared; drop any stale recording shadow with it.
         BeginDisplayListRecording(0, 0);
@@ -61,21 +60,21 @@ extern "C" uint32_t GX__Init_8016b850(uint32_t fifoBase, uint32_t fifoSize)
     try {
         uint32_t gd = Memory::Read32(kGXDataPtrAddr);
         if (gd) {
-            Memory::Write32(gd + 0x254, 0);
-            Memory::Write32(gd + 0x174, 0x0f0000ff);
+            Memory::Write32(gd + GxDataOffset(0x254u), 0);
+            Memory::Write32(gd + GxDataOffset(0x174u), 0x0f0000ff);
             Memory::Write32(gd + 0x7c, 0x22000000);
-            Memory::Write32(gd + 0x170, 0x27000000);
+            Memory::Write32(gd + GxDataOffset(0x170u), 0x27000000);
             const uint32_t baseRegs[] = {0x30, 0x38};
             for (int i = 0; i < 2; ++i) {
                 uint32_t r = baseRegs[i];
-                Memory::Write32(gd + 0x108 + i * 0x10, r << 24);
-                Memory::Write32(gd + 0x128 + i * 0x10, (r + 1) << 24);
-                Memory::Write32(gd + 0x10c + i * 0x10, (r + 2) << 24);
-                Memory::Write32(gd + 0x12c + i * 0x10, (r + 3) << 24);
-                Memory::Write32(gd + 0x110 + i * 0x10, (r + 4) << 24);
-                Memory::Write32(gd + 0x130 + i * 0x10, (r + 5) << 24);
-                Memory::Write32(gd + 0x114 + i * 0x10, (r + 6) << 24);
-                Memory::Write32(gd + 0x134 + i * 0x10, (r + 7) << 24);
+                Memory::Write32(gd + GxDataOffset(0x108u) + i * 0x10, r << 24);
+                Memory::Write32(gd + GxDataOffset(0x128u) + i * 0x10, (r + 1) << 24);
+                Memory::Write32(gd + GxDataOffset(0x10cu) + i * 0x10, (r + 2) << 24);
+                Memory::Write32(gd + GxDataOffset(0x12cu) + i * 0x10, (r + 3) << 24);
+                Memory::Write32(gd + GxDataOffset(0x110u) + i * 0x10, (r + 4) << 24);
+                Memory::Write32(gd + GxDataOffset(0x130u) + i * 0x10, (r + 5) << 24);
+                Memory::Write32(gd + GxDataOffset(0x114u) + i * 0x10, (r + 6) << 24);
+                Memory::Write32(gd + GxDataOffset(0x134u) + i * 0x10, (r + 7) << 24);
             }
         }
     } catch (...) {}
@@ -86,7 +85,7 @@ extern "C" uint32_t GX__Init_8016b850(uint32_t fifoBase, uint32_t fifoSize)
 
     return kFifoObjAddr;
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 8016B850, GX__Init_8016b850, uint32_t, (uint32_t fifoBase, uint32_t fifoSize), (fifoBase, fifoSize));
+PPC_NATIVE_OVERRIDE(80210A14 /*mkw:8016B850*/, GX__Init_8016b850, uint32_t, (uint32_t fifoBase, uint32_t fifoSize), (fifoBase, fifoSize));
 
 // ============================================================================
 // FIFO Management
@@ -108,34 +107,24 @@ OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016CF10, GX__GetCPUFifo_8016cf10, (uint3
 
 extern "C" void __GX__FifoInit_8016d180()
 {
+    // GOQEAF __GXFifoInit (80211E74): __OSSetInterruptHandler(0x11, GXCPInterruptHandler 8021194C),
+    // __OSUnmaskInterrupts(0x4000), __GXCurrentThread (r13-0x7290) = OSGetCurrentThread(), then three words cleared:
+    // r13-0x7288, r13-0x7298 and r13-0x7294 (80211E9C-80211EAC). The RVL version this replaced zeroed two whole
+    // FIFO objects and two flag bytes instead; on the GameCube those are pointers / one word.
     constexpr uint32_t kCpInterruptId = 0x11u;
     constexpr uint32_t kCpInterruptMask = 0x4000u;
     const uint32_t kCpInterruptHandlerAddr = MKW_GADDR(8021194C /*mkw:8016C668*/);
-    const uint32_t kGxCurrentThreadPtrAddr = OPGA_TODO(MKW_GADDR, 803867C4);
-    const uint32_t kGxThreadQueueAddr = OPGA_TODO(MKW_GADDR, 803867C0);
-    const uint32_t kCpuFifoObjAddr = OPGA_TODO(MKW_GADDR, 80343DE4);
-    const uint32_t kGpFifoObjAddr = OPGA_TODO(MKW_GADDR, 80343DC0);
-    constexpr size_t kFifoObjSize = 0x24u;
-    const uint32_t kFifoWrapFlagAddr = OPGA_TODO(MKW_GADDR, 803867B0);
-    const uint32_t kFifoWrapFlag2Addr = OPGA_TODO(MKW_GADDR, 803867B1);
+    const uint32_t kGxCurrentThreadPtrAddr = MKW_GADDR(803F8B10 /*mkw:803867C4*/);
+    constexpr uint32_t kGxFifoInitClearedWords[] = {0x803F8B18u /* r13-0x7288 */, 0x803F8B08u /* r13-0x7298 */,
+                                                     0x803F8B0Cu /* r13-0x7294 */};
 
     __OSSetInterruptHandler_801a65f8_hle(kCpInterruptId, kCpInterruptHandlerAddr);
     __OSUnmaskInterrupts_801a69bc_hle(kCpInterruptMask);
 
     try { Memory::Write32(kGxCurrentThreadPtrAddr, OS__GetCurrentThread_801a98b0_hle()); } catch (const ::Memory::AccessViolation&) {}
-    try { Memory::Write32(kGxThreadQueueAddr, 0); } catch (const ::Memory::AccessViolation&) {}
-
-    auto zeroBlock = [](uint32_t addr, size_t sizeBytes) {
-        for (size_t offset = 0; offset < sizeBytes; offset += 4) {
-            Memory::Write32(addr + static_cast<uint32_t>(offset), 0);
-        }
-    };
-
-    try { zeroBlock(kCpuFifoObjAddr, kFifoObjSize); } catch (const ::Memory::AccessViolation&) {}
-    try { zeroBlock(kGpFifoObjAddr, kFifoObjSize); } catch (const ::Memory::AccessViolation&) {}
-
-    try { Memory::Write8(kFifoWrapFlagAddr, 0); } catch (const ::Memory::AccessViolation&) {}
-    try { Memory::Write8(kFifoWrapFlag2Addr, 0); } catch (const ::Memory::AccessViolation&) {}
+    for (uint32_t address : kGxFifoInitClearedWords) {
+        try { Memory::Write32(address, 0); } catch (const ::Memory::AccessViolation&) {}
+    }
 }
 
 extern "C" void __GX__PEInit_8016ee14()
@@ -147,14 +136,15 @@ extern "C" void __GX__PEInit_8016ee14()
     constexpr uint32_t kPeFinishInterruptMask = 0x2000u;
     const uint32_t kPeTokenHandlerAddr = MKW_GADDR(80213734 /*mkw:8016ECCC*/);
     const uint32_t kPeFinishHandlerAddr = MKW_GADDR(80213800 /*mkw:8016ED94*/);
-    const uint32_t kPeThreadQueueAddr = OPGA_TODO(MKW_GADDR, 803867D0);
+    const uint32_t kPeThreadQueueAddr = MKW_GADDR(803F8B34 /*mkw:803867D0*/);
 
     __OSSetInterruptHandler_801a65f8_hle(kPeTokenInterruptId, kPeTokenHandlerAddr);
     __OSSetInterruptHandler_801a65f8_hle(kPeFinishInterruptId, kPeFinishHandlerAddr);
     __OSUnmaskInterrupts_801a69bc_hle(kPeTokenInterruptMask);
     __OSUnmaskInterrupts_801a69bc_hle(kPeFinishInterruptMask);
 
-    try { Memory::Write32(kPeThreadQueueAddr, 0); } catch (const ::Memory::AccessViolation&) {}
+    // OSInitThreadQueue on the PE queue (GOQEAF __GXPEInit 802138AC: r13-0x726C): head and tail.
+    try { Memory::Write32(kPeThreadQueueAddr, 0); Memory::Write32(kPeThreadQueueAddr + 4u, 0); } catch (const ::Memory::AccessViolation&) {}
     try {
         const uint32_t gd = Memory::Read32(kGXDataPtrAddr);
         if (gd) {
@@ -183,15 +173,15 @@ extern "C" void GX__BeginDisplayList_80172e00(uint32_t la, uint32_t s) {
     try {
         uint32_t gd = Memory::Read32(kGXDataPtrAddr);
         if (!gd) return;
-        if (Memory::Read32(gd + 0x5FCu)) GX__SetDirtyState_8016ee78();
-        if (Memory::Read8(gd + 0x5F9u)) std::memcpy(Memory::GetPointer(OPGA_TODO(MKW_GADDR, 80344110), 0x600), Memory::GetPointer(gd, 0x600), 0x600);
+        if (Memory::Read32(gd + GxDataOffset(0x5FCu))) GX__SetDirtyState_8016ee78();
+        if (Memory::Read8(gd + GxDataOffset(0x5F9u))) std::memcpy(Memory::GetPointer(OPGA_TODO(MKW_GADDR, 80344110), kGXDataSize), Memory::GetPointer(gd, kGXDataSize), kGXDataSize);
         Memory::Write32(OPGA_TODO(MKW_GADDR, 80344094), la + s - 4u);
         Memory::Write32(OPGA_TODO(MKW_GADDR, 803440AC), 0);
         Memory::Write32(OPGA_TODO(MKW_GADDR, 80344090), la);
         Memory::Write32(OPGA_TODO(MKW_GADDR, 80344098), s);
         Memory::Write32(OPGA_TODO(MKW_GADDR, 803440A4), la);
         Memory::Write32(OPGA_TODO(MKW_GADDR, 803440A8), la);
-        Memory::Write8(gd + 0x5F8u, 1u);
+        Memory::Write8(gd + GxDataOffset(0x5F8u), 1u);
         // Mirror the guest fifo-object fields the FIFO write path consumes so
         // HleFifoWrite never has to read them back out of guest memory.
         BeginDisplayListRecording(la, s);
@@ -218,16 +208,16 @@ extern "C" uint32_t GX__EndDisplayList_80172eb4() {
 
         const uint32_t gd = Memory::Read32(kGXDataPtrAddr);
         if (gd) {
-            if (Memory::Read8(gd + 0x5F9u) != 0) {
+            if (Memory::Read8(gd + GxDataOffset(0x5F9u)) != 0) {
                 const int32_t interruptLevel = OS__DisableInterrupts_801a65ac();
                 const uint32_t savedWord8 = Memory::Read32(gd + 0x08u);
-                std::memcpy(Memory::GetPointer(gd, 0x600),
-                            Memory::GetPointer(OPGA_TODO(MKW_GADDR, 80344110), 0x600),
-                            0x600);
+                std::memcpy(Memory::GetPointer(gd, kGXDataSize),
+                            Memory::GetPointer(OPGA_TODO(MKW_GADDR, 80344110), kGXDataSize),
+                            kGXDataSize);
                 Memory::Write32(gd + 0x08u, savedWord8);
                 OS__RestoreInterrupts_801a65d4(interruptLevel);
             }
-            Memory::Write8(gd + 0x5F8u, 0);
+            Memory::Write8(gd + GxDataOffset(0x5F8u), 0);
         }
 
         // Publish the cached cursor/count before the count is read back below.

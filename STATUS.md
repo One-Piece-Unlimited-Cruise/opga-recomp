@@ -47,8 +47,8 @@ its `/*mkw:…*/` origin. None of them is evidence for OPGA.
 | M1 | `rebind`: runtime SDK bindings re-pointed at GOQEAF, `check-bindings.mjs` clean | first pass done (2026-12-12): 103/103 bindings ok; 107 TODO addresses and 251 unbound registrations open |
 | M2 | Translate + compile + link with the GameCube aurora set | done (2026-12-12): `opga-recomp.exe` links and starts |
 | M3 | Wii-only runtime layers replaced (memory map, boot globals, DVD, IOS / NAND / SC / ES / WPAD / BT / WC24 off) | memory map, boot globals, time base and disc init done (2026-12-12); IOS / NAND / SC / WPAD / BT / WC24 open |
-| M4 | Boot to `main` (OSInit, `[opga] milestone main`) | open |
-| M5 | First GX frame, VI | open |
+| M4 | Boot to `main` (OSInit, `[opga] milestone main`) | done (2026-12-12) |
+| M5 | First GX frame, VI | GXInit done, first GXCopyDisp seen (2026-12-12); VI / scheduler open |
 | M6 | GameCube controller through PAD (aurora::pad), keyboard / mouse mapping | open |
 | M7 | Audio: AI / DSP / AX or the game's own mixer, ARAM through aurora AR / ARQ, CRI ADX streams | open |
 | M8 | Memory-card saves through CARD (aurora::card) | open |
@@ -142,34 +142,50 @@ stopped on "MMIO read blocked (non-GPU)" at `0xCC003024`. Correction (later the 
 - Run: `OSGetResetCode` returns 0, `DVDInit` indexes 11 disc files and publishes 14 FST entries (295 bytes) at
   0x817F0000, OSInit's `DVDInquiryAsync` goes through GOQEAF's `stateReady` and the DI device without stopping.
 
+**GXInit for GameCube (2026-12-12).**
+- `gx_internal.h`: `kGXDataSize` = 0x5B0 and `GxDataOffset()`. The GameCube `__GXData` has the RVL fields the HLE uses
+  from RVL +0x108 on at 0x50 lower; fields below +0x80 are unchanged. All 49 `__GXData` accesses in `gx_init.cpp`,
+  `gx_stubs.cpp`, `gx_texture.cpp` and `gx_transform.cpp` go through it.
+- `sdk_names.tsv`: `GXInit` 80210A14, `__GXFifoInit` 80211E74; the rebind binds the GXInit HLE (check-bindings 106/106).
+- `rebind_overrides.tsv`: `__GXData` pointer 0x803FD698 (r2-0x3928) and struct 0x80365DE0, the FIFO object 0x80365D60,
+  `__GXCurrentThread` 0x803F8B10, the PE thread queue 0x803F8B34 and the draw-done byte 0x803F8B30.
+- `__GX__FifoInit` does what GOQEAF's `__GXFifoInit` does (CP interrupt, current thread, three words cleared) instead
+  of zeroing the RVL FIFO objects; the PE queue init clears head and tail.
+- Run (`tools/run.ps1 -Seconds 20 -Headless`): "[opga] milestone main", "GX initialized, FIFO at 0x80365D60
+  (base=0x81770000 size=0x00080000)", "[opga] milestone frame" (one GXCopyDisp); the process stays up for the full
+  20 s (exit=timeout) but the status line stays at copies=1.
+
 ## Current blocker
 
-`GXInit` (80210A14, called from the game's graphics setup 802BC2C4) runs translated and writes the command
-processor (16-bit write to 0xCC000002 blocked). The runtime's `GXInit` HLE (`hle/gx/gx_init.cpp`, MKWii `GX::Init`)
-cannot simply be bound: it writes the RVL `__GXData` layout (+0x5F8..+0x5FA, +0x5E4, +0x5E8) while GOQEAF's GXInit
-writes +0x5A8..+0x5AA, +0x594, +0x598, and it uses about 15 MKWii GX FIFO / thread globals (`OPGA_TODO`). This is the
-start of the GX port (M5).
+After the first frame the game waits in `VIWaitForRetrace` (8020379C) and never copies a second frame. The OS
+scheduler HLEs read the MKWii scheduler globals as `OPGA_TODO` poison: `kSchedulerIdleFlagAddr` (MKWii 0x80386918,
+the scheduler disable count; ~4,900 poison reads in 20 s) in `fiber_manager.cpp` and `hle/os/os_internal.h`, with its
+neighbours `kSchedulerReschedCounterAddr` (0x8038691C), `kSchedulerPendingFlagAddr` (0x80386920) and the run-queue
+array `kThreadQueueArrayAddr` (0x803477B0). `vi.cpp` also reads `kViInitializedFlagAddr` (0x80386B38) as poison.
 
 ## Next steps
 
-1. GX port, starting with `GXInit` 80210A14: map GOQEAF's `__GXData` (pointer at r2-0x3928) and the GX FIFO / thread
-   globals the `gx_init.cpp` HLE uses (FIFO object 0x80365D60, `GXInitFifoBase` 80211A80, `__GXInitGX` 80211014), adapt
-   the HLE to the GameCube layout, then name `GXInit` in `sdk_names.tsv` so the rebind binds it.
-2. Rebind the OS / AX globals the bound HLEs still use as `OPGA_TODO` (`kInterruptHandlerTablePtrAddr` in
+1. OS scheduler globals for GOQEAF: find Reschedule (disable count), RunQueueHint, RunQueueBits and RunQueue[32] in
+   `SelectThread` 801FC7C4 / `__OSReschedule` 801FC9EC / `OSDisableScheduler` and the running / current context
+   pointers the scheduler HLEs use; add `rebind_overrides.tsv` rows. Then the VI globals in `vi.cpp`
+   (`kViInitializedFlagAddr` and the retrace count / callbacks VIWaitForRetrace depends on).
+2. Continue the GX port: display lists (`GXBeginDisplayList` / `GXEndDisplayList` HLEs still use the RVL DL FIFO
+   globals), then the first presented frame.
+3. Rebind the OS / AX globals the bound HLEs still use as `OPGA_TODO` (`kInterruptHandlerTablePtrAddr` in
    `os_internal.h`, `kDspInitializedAddr` and neighbours in `ax_internal.h`): find GOQEAF's addresses in
    `__OSInterruptInit` 801FA2B4 and `__OSInitAudioSystem` 801F67C0, add `rebind_overrides.tsv` rows.
-3. The bound `OSCreateThread` HLE (`os_thread.cpp`) still has `OPGA_TODO` uses at lines 322-323 (MKWii 80347130 /
+4. The bound `OSCreateThread` HLE (`os_thread.cpp`) still has `OPGA_TODO` uses at lines 322-323 (MKWii 80347130 /
    80385AA8): their `Memory::Contains` guard skips them, so it never runs GOQEAF's slow path (`*(0x80364A50) != 0`:
    SRR1 |= 0x900, the FPU flag at +0x1A2, FPRs filled with -1); it also writes 0 where the game writes 0xFFFFFFFF.
-4. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
+5. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
    resolve the remaining OS / VI / DVD / GX / AX TODO rows (one `opga-recomp` rebind batch per library,
    `rebind_overrides.tsv` rows citing GOQEAF instructions).
-5. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
-6. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
-7. Port the input layer: `hle/input/pad.cpp` routes PADRead to aurora's PAD (aurora::pad), with the keyboard / mouse
+6. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
+7. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
+8. Port the input layer: `hle/input/pad.cpp` routes PADRead to aurora's PAD (aurora::pad), with the keyboard / mouse
    bindings of `input_bindings` mapped to the GameCube controller.
-8. Port saves: CARD HLE onto aurora::card (GCI folder per game under the user data folder).
-9. The launcher (Windows, Linux, macOS) still validates and extracts a Wii disc into `assets/DATA`; teach it the
+9. Port saves: CARD HLE onto aurora::card (GCI folder per game under the user data folder).
+10. The launcher (Windows, Linux, macOS) still validates and extracts a Wii disc into `assets/DATA`; teach it the
    GameCube layout and drop the SYSCONF / NAND steps.
 
 ## Temporary debug edits
@@ -179,22 +195,24 @@ None.
 <!-- metrics:begin (tools/status.mjs) -->
 ```json
 {
-  "measured": "2026-12-12T12:39:08.677Z",
+  "measured": "2026-12-12T12:50:06.412Z",
   "mapStarts": 10963,
-  "mapNamed": 557,
-  "mapSdkNamed": 506,
-  "rebindMappedDistinct": 118,
-  "rebindUnbound": 249,
-  "rebindTodoDistinct": 95,
+  "mapNamed": 558,
+  "mapSdkNamed": 505,
+  "rebindMappedDistinct": 125,
+  "rebindUnbound": 248,
+  "rebindTodoDistinct": 84,
   "translatedFunctions": 11061,
   "translateOk": true,
   "compileErrors": 0,
-  "compileLastLine": "[7/10] Linking CXX executable opga-recomp.exe",
+  "compileLastLine": "[15/18] Linking CXX executable opga-recomp.exe",
   "executables": [
     "opga-recomp.exe"
   ],
   "runMilestones": [
-    "M2 guest code ran OSInit"
+    "M2 guest code ran OSInit",
+    "M2 reached main",
+    "M3 first GXCopyDisp (not yet a presented frame)"
   ],
   "runFatal": "FATAL: Memory access violation at 0xF03868F8 (+0x4) :: no mapped region :: OPGA_TODO poison = unported MKWii 0x803868F8 (see projects/opga/rebind_report.md)"
 }

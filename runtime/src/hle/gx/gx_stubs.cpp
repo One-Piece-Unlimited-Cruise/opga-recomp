@@ -28,7 +28,7 @@ extern "C" void GX_HLE_FIFO_Write8(uint8_t val) { FifoWrite(static_cast<u32>(val
 extern "C" void GX__SetDrawSync_8016ed08(uint32_t token) {
     (void)token;
     try { uint32_t gd = Memory::Read32(kGXDataPtrAddr); if (gd) {
-        if (Memory::Read32(gd + 0x5FCu)) GX__SetDirtyState_8016ee78();
+        if (Memory::Read32(gd + GxDataOffset(0x5FCu))) GX__SetDirtyState_8016ee78();
         Memory::Write16(gd + 2, 0);
     } } catch (...) {}
 }
@@ -96,8 +96,8 @@ extern "C" void GX__SetDispCopyFrame2Field_8016f5f8(uint32_t f) {
     try {
         const uint32_t gd = Memory::Read32(kGXDataPtrAddr);
         if (gd) {
-            Memory::Write32(gd + 0x23Cu, (Memory::Read32(gd + 0x23Cu) & 0xFFFFCFFFu) | ((f & 3u) << 12));
-            Memory::Write32(gd + 0x24Cu, Memory::Read32(gd + 0x24Cu) & 0xFFFFCFFFu);
+            Memory::Write32(gd + GxDataOffset(0x23Cu), (Memory::Read32(gd + GxDataOffset(0x23Cu)) & 0xFFFFCFFFu) | ((f & 3u) << 12));
+            Memory::Write32(gd + GxDataOffset(0x24Cu), Memory::Read32(gd + GxDataOffset(0x24Cu)) & 0xFFFFCFFFu);
         }
     } catch (...) {}
 }
@@ -109,8 +109,8 @@ extern "C" void GX__SetCopyClamp_8016f618(uint32_t c) {
         const uint32_t gd = Memory::Read32(kGXDataPtrAddr);
         if (gd) {
             const uint32_t clamp = c & 3u;
-            Memory::Write32(gd + 0x23Cu, (Memory::Read32(gd + 0x23Cu) & 0xFFFFFFFCu) | clamp);
-            Memory::Write32(gd + 0x24Cu, (Memory::Read32(gd + 0x24Cu) & 0xFFFFFFFCu) | clamp);
+            Memory::Write32(gd + GxDataOffset(0x23Cu), (Memory::Read32(gd + GxDataOffset(0x23Cu)) & 0xFFFFFFFCu) | clamp);
+            Memory::Write32(gd + GxDataOffset(0x24Cu), (Memory::Read32(gd + GxDataOffset(0x24Cu)) & 0xFFFFFFFCu) | clamp);
         }
     } catch (...) {}
 }
@@ -130,7 +130,7 @@ OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016FECC, GX__ClearBoundingBox_8016fecc, 
 // ============================================================================
 
 extern "C" void GX__SetDirtyState_8016ee78() {
-    try { uint32_t gd = Memory::Read32(kGXDataPtrAddr); if (gd) Memory::Write32(gd + 0x5FCu, 0); } catch (...) {}
+    try { uint32_t gd = Memory::Read32(kGXDataPtrAddr); if (gd) Memory::Write32(gd + GxDataOffset(0x5FCu), 0); } catch (...) {}
 }
 PPC_NATIVE_OVERRIDE_VOID(802138F4 /*mkw:8016EE78*/, GX__SetDirtyState_8016ee78, (), ());
 
