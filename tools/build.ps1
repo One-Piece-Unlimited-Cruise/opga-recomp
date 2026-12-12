@@ -72,7 +72,7 @@ foreach ($s in $run) {
             } finally { Pop-Location }
         }
         'configure' {
-            # Product icon from the user's dump (save icon in memcard/banner.tpl) -> build/icon
+            # Product icon from the user's dump (the disc banner files/opening.bnr) -> build/icon
             Invoke-Step 'icon' { node "$root/tools/make-icon.mjs" --dvd "$data/extract" --out "$root/build/icon" }
             Invoke-Step 'configure' {
                 cmake -S "$root/runtime" -B "$root/build/native" -G Ninja -DCMAKE_BUILD_TYPE=Release `

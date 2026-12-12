@@ -1,12 +1,7 @@
 # launcher: setup and launcher
 
-> [!WARNING]
-> The setup is still the Wii flow of the Unlimited Adventure recompilation it was copied from: it expects a partitioned
-> Wii disc (extracted to `assets/DATA`), a Wii `SYSCONF` and a NAND. One Piece Grand Adventure is a GameCube game (no
-> partitions, memory-card saves); STATUS.md (M10) tracks the change.
-
 The setup program for **One Piece: Grand Recompilation**. A player runs one file; it checks their own
-One Piece Grand Adventure disc image (NTSC-U `GOQEAF`), extracts it, translates and compiles the game on
+One Piece Grand Adventure GameCube disc image (NTSC-U `GOQEAF`), extracts it, translates and compiles the game on
 their machine with a bundled toolchain, installs it, and from then on launches it.
 
 The setup carries no game code and no game data. The release payload is the toolchain and the source tree only;
@@ -18,9 +13,15 @@ installs one product, and it has a guided mode of its own.
 
 ## What a player does
 
-**Windows.** Download `opga-recomp-setup.exe` and double-click it. It asks for the disc image (file dialog; ISO, WBFS,
-RVZ, WIA, GCZ, CISO, GCM), copies the Wii `SYSCONF` from the Dolphin user folder if there is one (optional), confirms the install
-folder (`%LOCALAPPDATA%\Programs\One Piece Grand Recompilation`), installs, and offers to start the game.
+First dump your own One Piece Grand Adventure disc (GameCube, NTSC-U, game id `GOQEAF`) with a homebrew disc
+dumper such as CleanRip. The setup reads the image with [nodtool](https://github.com/encounter/nod) and accepts it as
+ISO / GCM, or in one of the formats Dolphin reads (RVZ, WIA, GCZ, CISO, TGC). Only that release is
+supported, and only an unmodified one: the setup checks that the image is a GameCube disc with the game id `GOQEAF`
+and that `main.dol` has the SHA-256 pinned in `projects/opga/recomp.yml`. Other regions, other discs and patched
+images are refused.
+
+**Windows.** Download `opga-recomp-setup.exe` and double-click it. It asks for the disc image (file dialog), confirms
+the install folder (`%LOCALAPPDATA%\Programs\One Piece Grand Recompilation`), installs, and offers to start the game.
 It adds a desktop and Start menu shortcut and an Apps & features entry. Running the shortcut, or the installed
 `opga-recomp-setup.exe`, starts the game (its console window stays open while the game runs; closing it ends the
 game); if the installation needs a rebuild it says why and rebuilds first.
@@ -29,20 +30,42 @@ Running a newer downloaded setup updates the installation (the disc image is ask
 **Linux.** `opga-recomp-setup-x86_64.AppImage` / `-aarch64.AppImage`, same flow in the terminal.
 **macOS.** `opga-recomp-setup.pkg` installs a setup app that runs the same flow in Terminal.
 
-The game reads the Wii system settings (`SYSCONF`, NAND `/shared2/sys/SYSCONF`) during boot. It also starts without
-one, so this is optional: setup copies yours once into the NAND the runtime uses (from `--sysconf`, or found in a
-Dolphin user folder) and never overwrites it afterwards. That NAND is in the game's own folder, beside Config.toml
-(`%LOCALAPPDATA%\One Piece Grand Recompilation\NAND`).
+### What the setup extracts
+
+A GameCube disc has a single file system. The setup extracts all of it into the game's `DATA` folder
+(`<install>\game\assets\DATA` on Windows, `Assets/DATA` in the build workspace on Linux and macOS), which the runtime
+reads at every launch as its `dvd_root`:
+
+- `sys/`: the disc header `boot.bin`, `bi2.bin`, `apploader.img`, the file table `fst.bin` and `main.dol`
+  (the game code the setup translates);
+- `files/`: `oga2.apf` (the main data archive), the CRI AFS sound archives `oga_bgm.afs` and `eventeng.afs`, the
+  Sofdec movies in `movie/`, and the GameCube banner `opening.bnr`, from which the setup makes the program icon.
+
+None of it leaves the player's machine, and none of it is in a release.
+
+### Where saves go
+
+The game saves to a GameCube memory card in slot A. The runtime keeps that card as a folder of `.gci` files (one per
+save, the format Dolphin's GCI folders use) in its own per-user folder, beside Config.toml:
+
+| Host | Memory card folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\One Piece Grand Recompilation\USA\Card A` |
+| Linux | `~/.local/share/One Piece Grand Recompilation/USA/Card A` (`$XDG_DATA_HOME` when set) |
+| macOS | `~/Library/Application Support/One Piece Grand Recompilation/USA/Card A` |
+| portable | `<portable root>\UserData\USA\Card A` |
+
+Uninstalling, updating or rebuilding the game never touches this folder.
 
 ## Command line (Windows)
 
 ```
 opga-recomp-setup.exe                         guided install, update or launch
-  --silent --game <image> [--install-dir <dir>] [--sysconf <file>] [--portable]
+  --silent --game <image> [--install-dir <dir>] [--portable]
            [--keep-build-files | --remove-build-files] [--progress-json]
   --verify-inputs --game <image> [--progress-json]
   --check-products [--install-dir <dir>] [--progress-json]     exit 2 = rebuild needed
-  --repair-products --install-dir <dir> [--sysconf <file>] [--progress-json]
+  --repair-products --install-dir <dir> [--progress-json]
   --launch [--install-dir <dir>]
   --uninstall --install-dir <dir>  |  --silent-uninstall --install-dir <dir>
   --self-test | --version | --help
@@ -51,7 +74,21 @@ opga-recomp-setup.exe                         guided install, update or launch
 `--progress-json` writes one JSON object per line to stdout (`progress` lines, then exactly one `result` line);
 diagnostics go to stderr. `--check-products` prints a `products` line with `game.status` one of `absent`, `current`,
 `toolkit-changed`, `blocked`, `broken`. `--portable` makes the parent of `--install-dir` a portable root
-(`portable.txt` + `UserData\`), so Config.toml, NAND, cache and logs stay beside the installation.
+(`portable.txt` + `UserData\`), so Config.toml, the memory card, cache and logs stay beside the installation.
+
+## Command line (Linux and macOS)
+
+```
+opga-recomp-setup                             from a terminal: guided install, or start the game when current
+  install [--game <image>] [--install-dir <dir>] [--force-clean-build] [--progress-json]
+  uninstall | launch | check-products
+  make-icon --data-root <DATA dir> --out <dir>
+  --version | --help
+```
+
+`install` without `--game` reuses the disc already extracted into the workspace. `uninstall` removes the game and
+its menu entry and keeps Config.toml and the memory card. The macOS setup app runs `macos/setup.command`, which
+extracts the disc with `macos/extract-disc.command` and builds with `local-build-macos.command`.
 
 ## Installed layout
 
@@ -116,8 +153,9 @@ multicall binary (`bin/llvm`, the tool names are symlinks), ThinLTO and PGO (`tr
 an instrumented x86_64 build on `Prepare-NativePrebuilt.sh`, no game code; aarch64 reuses that profile, because
 training an instrumented aarch64 compiler hung in an SDL3 compiler check). The official release it replaced carried
 every back end and linked clang, lld and llvm-ar statically each on its own.
-`.github/workflows/toolchain.yml` builds both archives and publishes them as a `toolchain-*` prerelease of this
-repository when such a tag is pushed; `prepare-portable-tools.sh` pins each by URL and SHA-256, and
+`.github/workflows/toolchain.yml` builds both archives and publishes them as a `toolchain-*` prerelease when such a tag is
+pushed; `prepare-portable-tools.sh` pins each by URL and SHA-256 (for now from the toolchain release of the repository
+this one was forked from, until opga-recomp publishes its own), and
 `OPGA_SLIM_LLVM_ARCHIVE=<file>` tries a local build instead.
 
 Windows keeps llvm-mingw's own compiler. An x86-only build of the same commit in llvm-mingw's layout, ThinLTO plus a
@@ -133,7 +171,7 @@ list, build step ids).
 
 | Path | What |
 |---|---|
-| `OpgaRecomp.Setup.Common/` | shared by all hosts: runtime Config.toml editing, portable root, progress protocol, nodtool, product icon from the save banner, SYSCONF seeding, names |
+| `OpgaRecomp.Setup.Common/` | shared by all hosts: runtime Config.toml editing, portable root, progress protocol, nodtool, product icon from the disc banner (`opening.bnr`), names |
 | `OpgaRecomp.Setup.Windows/` | Windows host: guided setup, install/repair/uninstall transactions, launch, self-tests |
 | `OpgaRecomp.Setup.Linux/` | Linux and macOS host |
 | `OpgaRecomp.Setup.Common.Cli/` | packaging-time helper that fetches the pinned nodtool |

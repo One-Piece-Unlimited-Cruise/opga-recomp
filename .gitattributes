@@ -1,8 +1,10 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 
-# Windows scripts keep CRLF
+# Windows scripts keep CRLF; shell scripts must stay LF to run under bash / zsh
 *.ps1 text eol=crlf
+*.sh text eol=lf
+*.command text eol=lf
 
 # Binary assets
 *.bin binary

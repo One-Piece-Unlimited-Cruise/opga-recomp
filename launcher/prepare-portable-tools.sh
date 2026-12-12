@@ -31,8 +31,8 @@ llvm_version=22.1.8
 # The release that carries the slim LLVM archives: toolchain.yml builds them when a toolchain-* tag is
 # pushed and publishes them with a SHA256SUMS file. The archives are pinned by SHA-256 below; a new
 # toolchain tag means new pins from that release's SHA256SUMS.
-# opga-recomp has no toolchain release yet: the archives (same pins) come from the Unlimited Adventure recompilation
-# until a toolchain-* tag is pushed here.
+# opga-recomp has no toolchain release yet: the archives (same pins; an LLVM build, no game code) come from the
+# toolchain release of the recompilation this repository was forked from until a toolchain-* tag is pushed here.
 slim_llvm_repository=One-Piece-Unlimited-Cruise/opua-recomp
 slim_llvm_release=toolchain-llvm-22.1.8-r4
 cmake_version=4.3.3

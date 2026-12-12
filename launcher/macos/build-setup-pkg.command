@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Maintainer release builder. It packages setup/source/tooling only -- never a
-# translated executable, extracted DATA tree, disc image, SYSCONF, or icon made from game art.
+# translated executable, extracted DATA tree, disc image, memory card save, or icon made from game art.
 set -euo pipefail
 
 fail() { printf 'build-setup-pkg.command: error: %s\n' "$*" >&2; exit 1; }
@@ -192,7 +192,7 @@ for arch in arm64 x86_64; do
     fi
     copy_clean "$nodtool" "$resources/tools/$arch/nodtool"
     copy_clean "$translator" "$resources/tools/$arch/Translator.Cli"
-    # setup.command uses the CLI for the SYSCONF seed and the icon; the .run uses it for everything.
+    # setup.command uses the CLI for the icon; the .run uses it for everything.
     copy_clean "$setup" "$resources/tools/$arch/opga-recomp-setup"
     copy_clean "$ninja" "$resources/tools/$arch/ninja"
     chmod +x "$resources/tools/$arch/"*

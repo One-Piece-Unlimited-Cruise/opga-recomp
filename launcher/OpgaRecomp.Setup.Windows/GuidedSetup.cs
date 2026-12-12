@@ -74,7 +74,7 @@ internal static class GuidedSetup
                 HostCpuRequirement.EnsureSupported(X86CpuProfile.V2);
                 var log = ConsoleCommands.OpenLog(ProductNames.SetupBaseName + "-repair.log", out var logPath);
                 Console.Out.WriteLine($"Log: {logPath}");
-                ConsoleCommands.RepairAsync(installation.Root, null, new ConsoleInstallReporter(log),
+                ConsoleCommands.RepairAsync(installation.Root, new ConsoleInstallReporter(log),
                     CancellationToken.None).GetAwaiter().GetResult();
                 return OfferLaunch(installation.Root);
             }
@@ -89,10 +89,11 @@ internal static class GuidedSetup
         }
 
         Console.Out.WriteLine();
-        Console.Out.WriteLine($"Choose your {ProductNames.GameTitle} disc image ({ProductNames.GameId}: ISO, WBFS, RVZ, ...).");
+        Console.Out.WriteLine(
+            $"Choose your {ProductNames.GameTitle} GameCube disc image ({ProductNames.GameId}: ISO, GCM, RVZ, ...).");
+        var pattern = InputValidation.DiscImageFilterPattern;
         var game = AskForFile("Select your " + ProductNames.GameTitle + " disc image",
-            "Wii disc images (*.iso;*.wbfs;*.rvz;*.wia;*.gcz;*.ciso;*.gcm)\0*.iso;*.wbfs;*.rvz;*.wia;*.gcz;*.ciso;*.gcm\0" +
-            "All files (*.*)\0*.*\0\0", "Disc image path");
+            $"GameCube disc images ({pattern})\0{pattern}\0All files (*.*)\0*.*\0\0", "Disc image path");
         if (game is null) return 2;
 
         if (!installation.IsPresent)
@@ -102,27 +103,6 @@ internal static class GuidedSetup
             Console.Out.Write("Press Enter to accept, or type another folder: ");
             var answer = Console.ReadLine()?.Trim().Trim('"');
             if (!string.IsNullOrWhiteSpace(answer)) installDirectory = Path.GetFullPath(answer);
-        }
-
-        string? sysconf = null;
-        var plannedSysconf = Path.Combine(SysconfSeed.ResolveNandRoot(installDirectory), SysconfSeed.NandRelativePath);
-        if (!SysconfSeed.IsValidSysconf(plannedSysconf))
-        {
-            var found = SysconfSeed.FindDolphinSysconf();
-            if (found is not null)
-            {
-                Console.Out.WriteLine($"Using the Wii system settings (SYSCONF) from {found}.");
-            }
-            else
-            {
-                Console.Out.WriteLine();
-                Console.Out.WriteLine("No Wii system settings file (SYSCONF) was found in a Dolphin user folder. The game");
-                Console.Out.WriteLine("starts without one. To give it your console's settings, choose the SYSCONF from your");
-                Console.Out.WriteLine(@"Wii NAND (/shared2/sys/SYSCONF) or from Dolphin (Dolphin Emulator\Wii\shared2\sys\SYSCONF).");
-                // Cancelling the dialog and leaving the prompt empty continues without one.
-                sysconf = AskForFile("Select a Wii SYSCONF (optional)", "SYSCONF\0SYSCONF\0All files (*.*)\0*.*\0\0",
-                    "SYSCONF path");
-            }
         }
 
         var keepBuildFiles = AskKeepBuildFiles(new Installation(installDirectory));
@@ -139,13 +119,13 @@ internal static class GuidedSetup
             {
                 GamePath = game,
                 InstallDirectory = installDirectory,
-                SysconfPath = sysconf,
                 KeepBuildFiles = keepBuildFiles
             }, cancellationSignal.Token).GetAwaiter().GetResult();
         }
         Console.Out.WriteLine();
         Console.Out.WriteLine($"{ProductNames.DisplayName} is installed in {installDirectory}.");
         Console.Out.WriteLine("Start it from the desktop or Start menu shortcut from now on.");
+        Console.Out.WriteLine($"Your saves go to the memory card folder {MemoryCardFolder.SlotA(installDirectory)}.");
         return OfferLaunch(installDirectory);
     }
 

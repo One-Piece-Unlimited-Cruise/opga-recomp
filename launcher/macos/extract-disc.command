@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Extract a user-owned One Piece Grand Adventure disc image (NTSC-U, GOQEAF) for a local build.
+# Extract a user-owned One Piece Grand Adventure GameCube disc image (NTSC-U, GOQEAF) for a local build.
 # This script deliberately contains no game data and is intended for the macOS setup application and
 # for maintainers testing that setup path.
 set -euo pipefail
@@ -15,10 +15,10 @@ usage() {
     cat <<'EOF'
 Usage: extract-disc.command --game IMAGE --assets-dir DIR --nodtool PATH [--workspace DIR]
 
-Extracts a user-owned One Piece Grand Adventure image into DIR. The image must be
-the release a projects/*/recomp.yml in the workspace (default: this script's repository) pins
-(GOQEAF). The final layout is DIR/main.dol and DIR/DATA. Existing data is left untouched
-unless the complete new extraction passes its checks.
+Extracts a user-owned One Piece Grand Adventure GameCube disc image into DIR. The image must
+be the release a projects/*/recomp.yml in the workspace (default: this script's repository)
+pins (GOQEAF). The final layout is DIR/main.dol and DIR/DATA (the disc's sys/ and files/).
+Existing data is left untouched unless the complete new extraction passes its checks.
 EOF
 }
 
@@ -53,8 +53,11 @@ project=$(opga_project_for_game "$workspace" "$game_id") ||
 expected_dol_sha256=$(opga_project_pin "$project" dol)
 [[ -n "$expected_dol_sha256" ]] || fail "$project does not pin the clean $game_id main.dol digest"
 
-# Files every later step needs, relative to the DATA root.
-required_files=(sys/main.dol sys/boot.bin sys/fst.bin files/memcard/banner.tpl)
+# Files every later step needs, relative to the DATA root. files/opening.bnr is the GameCube banner the product icon
+# is made from (OpgaRecomp.Setup.Common/ProductIcon.cs).
+required_files=(sys/main.dol sys/boot.bin sys/fst.bin files/opening.bnr)
+# The GameCube disc magic, big-endian at offset 0x1C of the disc header (sys/boot.bin).
+gamecube_magic=c2339f3d
 
 # Sorted "<size> <path>" of every extracted file; recorded at extraction, compared on reuse.
 data_manifest() { (cd "$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 stat -f '%z %N'); }
@@ -70,18 +73,20 @@ cleanup() { rm -rf "$scratch"; }
 trap cleanup EXIT
 
 printf 'OPGABUILD:STEP:extract-disc Extracting the user-owned disc image\n'
-"$nodtool" extract "$game" "$scratch/extracted"
+# A GameCube disc has one file system: nodtool writes its sys/ and files/ straight into the output directory.
+data_root="$scratch/extracted"
+"$nodtool" extract "$game" "$data_root"
 
-dol=$(find "$scratch/extracted" -type f -path '*/sys/main.dol' -print -quit)
-[[ -n "$dol" ]] || fail 'nodtool extraction did not contain sys/main.dol'
-data_root=$(dirname "$(dirname "$dol")")
 for relative in "${required_files[@]}"; do
     [[ -f "$data_root/$relative" ]] || fail "the extracted disc is missing $relative"
 done
+dol="$data_root/sys/main.dol"
 dol_sha=$(sha256 "$dol")
 [[ $dol_sha == "$expected_dol_sha256" ]] || fail "main.dol does not match the clean $game_id image (expected $expected_dol_sha256, got $dol_sha)"
 boot_id=$(head -c 6 "$data_root/sys/boot.bin")
 [[ "$boot_id" == "$game_id" ]] || fail "sys/boot.bin names $boot_id, not $game_id"
+boot_magic=$(od -An -tx1 -j 28 -N 4 "$data_root/sys/boot.bin" | tr -d ' \n')
+[[ "$boot_magic" == "$gamecube_magic" ]] || fail "sys/boot.bin is not a GameCube disc header (magic $boot_magic, expected $gamecube_magic)"
 
 # Stage beside the destination so the final replacement stays on one volume.
 stage="$assets_dir/.extract-stage-$$"

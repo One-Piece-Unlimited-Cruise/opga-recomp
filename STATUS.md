@@ -56,7 +56,27 @@ sections below.
 | M7 | Audio: AI / DSP / AX or the game's own mixer, ARAM through aurora AR / ARQ, CRI ADX streams | partial | 2026-12-12 | ARAM layer; GameCube AX microcode HLE; menu sounds, the opening movie's audio and the title music reach the host | output is mono (both voices of a pair mix equally to L and R); `itd` not implemented; not checked by ear | `hle/opga/ar.cpp`, `hle/audio/ax_gc.cpp`; `build/logs/opga_audio.wav` |
 | M8 | Memory-card saves through CARD (aurora::card) | partial | 2026-12-12 | every CARD call the game makes is replaced; host test passes; the game mounts slot A and finds no save | no save written or loaded by the game yet | `hle/storage/card_bridge.cpp`, `hle/opga/card.cpp`; `opga_card_bridge_tests` |
 | M9 | Sofdec movies (`movie/*.sfd`), title screen, a battle | partial | 2026-12-12 | `movie/oga2op.sfd` is read and its audio plays; the Sofdec / ADX logo screen and the title screen ("Press START") draw at 60 FPS with the title music | the movie's picture and a battle not checked | `build/logs/title_screen.png`, `build/logs/middleware_logos.png`, `build/logs/run.log` (dvd reads), `build/logs/opga_audio.wav` |
-| M10 | Launcher: GameCube disc check and extraction (no partitions), memory card instead of NAND / SYSCONF | open | 2026-12-12 | none | the launcher still validates and extracts a Wii disc | `launcher/` |
+| M10 | Launcher: GameCube disc check and extraction (no partitions), memory card instead of NAND / SYSCONF | done | 2026-12-12 | `tools/m10-gate.mjs` FINISHED (no Wii-era text under launcher/); GameCube-only disc check (nodtool info), extraction byte-identical to `data/extract`; memory card instead of NAND / SYSCONF; icon from `opening.bnr`; Windows self-tests pass | none | `tools/m10-gate.mjs`, `tools/m10_allowlist.tsv`, `build/logs/m10_e2e_install.log` |
+
+**Launcher (M10, 2026-12-12).** `node tools/m10-gate.mjs` scans everything under `launcher/` (C#, scripts, project files,
+docs; comments and user-facing text included) for Wii-era assumptions (NAND / SYSCONF, partitions / tickets / TMD / keys /
+WBFS, Wii / RVL / Wii Remote / Bluetooth wording, Mario Kart Wii / Unlimited Adventure / Cruise leftovers, the template's
+files/memcard/banner.tpl); `tools/m10_allowlist.tsv` keeps three reasoned rows (the Wii-disc rejection in
+NodToolInfoParser, the toolchain download pin, the upstream WiiCompiled credit). Three batches:
+- Shared (Setup.Common): SysconfSeed deleted; `RuntimeConfiguration.UserDataDirectory` / `MemoryCardDirectory`
+  (`<user data>/USA/Card A`, aurora's GCI folder); `NodToolInfoParser` accepts GameCube discs only (a Wii "Partition"
+  line or an invalid magic is refused); `ProductIcon` reads the BNR1 banner `files/opening.bnr` (96x32 RGB5A3) and uses
+  its left 32x32 square (Luffy's face), the same crop as `tools/make-icon.mjs`.
+- Windows: no `--sysconf`, no SYSCONF / NAND seeding; accepted images .iso .gcm .ciso .gcz .rvz .wia .tgc; extracted-disc
+  validation also requires the GameCube magic and a BNR banner; uninstall keeps the memory-card saves (and the
+  user-data folder if it sits inside the install folder); self-tests rewritten for GOQEAF.
+- Linux / macOS / scripts / README: the same for the Linux and macOS setups (`extract-disc.command` checks the magic),
+  payload deny lists, and a README that describes the GameCube flow and where saves go.
+
+Result: the four launcher projects build with 0 warnings; `opga-recomp-setup.exe --self-test` passes; the Linux setup's
+`install` path run on `data/opga.iso` with the pinned nodtool v2.0.0-alpha.10 read the header, extracted, validated and
+generated the icon (`build/logs/m10_e2e_install.log`, stopping at the build step, which the throwaway workspace lacked),
+and all 11 extracted files are byte-identical to `data/extract`.
 
 **Wii layers removed (M3, 2026-12-12).** `node tools/m3-gate.mjs` scans `runtime/` (code, not comments), the CMake
 files and `tools/run.ps1` for Wii-only files and identifiers (IOS / IPC, NAND / ISFS, SC / SYSCONF, ES, WC24 / KD,
@@ -388,8 +408,6 @@ level and timing, not by ear.
    game. Restart the guest instead (callers 802599A0, 800053E0, 8000312C).
 6. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
 7. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
-8. The launcher (Windows, Linux, macOS) still validates and extracts a Wii disc into `assets/DATA`; teach it the
-   GameCube layout and drop the SYSCONF / NAND steps.
 
 ## Temporary debug edits
 

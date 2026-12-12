@@ -29,7 +29,6 @@ internal sealed record ModeRules
     public bool AcceptsProgressJson { get; init; }
     public bool AcceptsGame { get; init; }
     public bool RequiresGame { get; init; }
-    public bool AcceptsSysconf { get; init; }
     public bool AcceptsInstallDirectory { get; init; }
     public bool RequiresInstallDirectory { get; init; }
     public bool RequiresPayloadRoot { get; init; }
@@ -43,7 +42,6 @@ internal sealed class CommandLine
 {
     public AppMode Mode { get; private set; } = AppMode.Help;
     public string? GamePath { get; private set; }
-    public string? SysconfPath { get; private set; }
     public string? InstallDirectory { get; private set; }
     public bool Quiet { get; private set; }
     public bool ProgressJson { get; private set; }
@@ -96,7 +94,6 @@ internal sealed class CommandLine
                 case "--quiet": result.Quiet = true; break;
                 case "--progress-json": result.ProgressJson = true; break;
                 case "--game": result.GamePath = RequireValue(args, ref i); break;
-                case "--sysconf": result.SysconfPath = RequireValue(args, ref i); break;
                 case "--install-dir": result.InstallDirectory = RequireValue(args, ref i); break;
                 default:
                     throw new ArgumentException($"Unknown option: {args[i]}. Run with --help for the options.");
@@ -112,7 +109,7 @@ internal sealed class CommandLine
         [AppMode.SilentInstall] = new ModeRules
         {
             Flag = "--silent",
-            AcceptsProgressJson = true, AcceptsGame = true, RequiresGame = true, AcceptsSysconf = true,
+            AcceptsProgressJson = true, AcceptsGame = true, RequiresGame = true,
             AcceptsInstallDirectory = true, AcceptsPortable = true, AcceptsBuildFilesChoice = true
         },
         [AppMode.VerifyInputs] = new ModeRules
@@ -125,8 +122,8 @@ internal sealed class CommandLine
         },
         [AppMode.RepairProducts] = new ModeRules
         {
-            Flag = "--repair-products", AcceptsProgressJson = true, AcceptsSysconf = true,
-            AcceptsInstallDirectory = true, RequiresInstallDirectory = true
+            Flag = "--repair-products", AcceptsProgressJson = true, AcceptsInstallDirectory = true,
+            RequiresInstallDirectory = true
         },
         [AppMode.Launch] = new ModeRules { Flag = "--launch", AcceptsInstallDirectory = true },
         [AppMode.Uninstall] = new ModeRules
@@ -162,7 +159,6 @@ internal sealed class CommandLine
         }
 
         Reject(GamePath is not null && !rules.AcceptsGame, "--game");
-        Reject(SysconfPath is not null && !rules.AcceptsSysconf, "--sysconf");
         Reject(InstallDirectory is not null && !rules.AcceptsInstallDirectory, "--install-dir");
         Reject(ProgressJson && !rules.AcceptsProgressJson, "--progress-json");
         Reject(PayloadRootPath is not null && !rules.RequiresPayloadRoot, "--payload-root");

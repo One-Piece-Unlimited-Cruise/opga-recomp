@@ -57,10 +57,6 @@ internal static class Program
                 case "make-icon":
                     MakeIcon(flags);
                     break;
-                case "seed-sysconf":
-                    SysconfSeed.EnsureSeeded(flags.GetValueOrDefault("install-dir"), NonEmpty(flags, "sysconf"),
-                        Console.WriteLine);
-                    break;
                 case "unpack-payload":
                     PayloadBundle.Extract(
                         NonEmpty(flags, "payload") ?? throw new ArgumentException("unpack-payload requires --payload FILE."),
@@ -117,14 +113,9 @@ internal static class Program
             DiscTool.SelectExtracted(releases, assetsDir);
         }
 
-        // The SYSCONF is optional (the game boots without one), but an explicit --sysconf is checked before the long
-        // build rather than after it.
-        reporter.Progress(InstallStages.Validate, "Checking the Wii system settings (SYSCONF)", 7);
-        SysconfSeed.EnsureSeeded(installDir, NonEmpty(flags, "sysconf"), reporter.Diagnostic);
-
         var dataDir = Path.Combine(assetsDir, "DATA");
         var iconDir = Path.Combine(workspace, "build", "icon");
-        reporter.Progress(InstallStages.Validate, "Creating the game icon from the disc", 7);
+        reporter.Progress(InstallStages.Validate, "Creating the game icon from the disc banner (opening.bnr)", 7);
         ProductIcon.Generate(dataDir, iconDir);
 
         var sysroot = flags.GetValueOrDefault("sysroot");
@@ -170,8 +161,9 @@ internal static class Program
         var state = JsonState.TryRead<InstallState>(StatePath, StateJsonContext.Default);
         if (state?.Game is { } record)
         {
+            // Keeps the runtime's user data (Config.toml, the memory-card saves) if it sits inside the install folder.
             if (Directory.Exists(record.InstallDirectory))
-                Directory.Delete(record.InstallDirectory, recursive: true);
+                FileSystemUtilities.DeleteDirectoryExcept(record.InstallDirectory, UserDataDirectory);
             Console.WriteLine($"Removed the game from {record.InstallDirectory}");
             if (!string.IsNullOrEmpty(state.Workspace))
             {
@@ -187,8 +179,8 @@ internal static class Program
             Console.WriteLine("Nothing is installed.");
         }
         DesktopEntry.Remove();
-        // Saves (NAND), Config.toml and the build workspace stay: they belong to the user, not to one build.
-        Console.WriteLine($"Your settings in {UserDataDirectory} and your saves in {SysconfSeed.ResolveNandRoot(null)} were kept.");
+        // The memory card (saves), Config.toml and the build workspace stay: they belong to the user, not to one build.
+        Console.WriteLine($"Your settings in {UserDataDirectory} and your memory card saves in {MemoryCardDirectory} were kept.");
     }
 
     private static int Launch()
@@ -249,7 +241,7 @@ internal static class Program
 
     /// <summary>
     /// No-argument start from a terminal: launch straight away when the installed game is current, otherwise ask for
-    /// the disc image (and a SYSCONF when none can be found), install or update, then offer to launch.
+    /// the disc image, install or update, then offer to launch.
     /// </summary>
     private static async Task<int> GuidedAsync(Dictionary<string, string?> flags, CancellationToken token)
     {
@@ -266,7 +258,7 @@ internal static class Program
         var haveExtraction = File.Exists(Path.Combine(workspace, "Assets", "main.dol"));
         Console.WriteLine();
         Console.WriteLine($"This builds {ProductNames.GameTitle} from your own disc image (NTSC-U, {ProductNames.GameId}).");
-        Console.WriteLine("ISO, WBFS, RVZ, WIA, GCZ and CISO images are accepted. The first build takes a while.");
+        Console.WriteLine("GameCube disc images in ISO (GCM), RVZ, WIA, GCZ or CISO format are accepted. The first build takes a while.");
         while (true)
         {
             var prompt = haveExtraction
@@ -276,22 +268,6 @@ internal static class Program
             if (game is null && haveExtraction) break;
             if (game is not null && File.Exists(game)) { flags["game"] = game; break; }
             Console.WriteLine(game is null ? "A disc image is required." : $"No file at {game}.");
-        }
-
-        if (!flags.ContainsKey("sysconf") &&
-            !SysconfSeed.IsValidSysconf(Path.Combine(SysconfSeed.ResolveNandRoot(null), SysconfSeed.NandRelativePath)) &&
-            SysconfSeed.FindDolphinSysconf() is null)
-        {
-            Console.WriteLine();
-            Console.WriteLine("No Wii SYSCONF was found in a Dolphin user folder. The game starts without one; to give it your");
-            Console.WriteLine("console settings, enter the SYSCONF from your Wii (NAND /shared2/sys/SYSCONF) or Dolphin.");
-            while (true)
-            {
-                var sysconf = ReadPath("SYSCONF path (empty to continue without): ");
-                if (sysconf is null) break;
-                if (SysconfSeed.IsValidSysconf(sysconf)) { flags["sysconf"] = sysconf; break; }
-                Console.WriteLine($"That is not a Wii SYSCONF (a {SysconfSeed.SysconfLength:N0}-byte file starting with SCv0).");
-            }
         }
 
         var reporter = new ConsoleInstallReporter();
@@ -346,8 +322,11 @@ internal static class Program
     private static string? NonEmpty(Dictionary<string, string?> flags, string name) =>
         flags.GetValueOrDefault(name) is { Length: > 0 } value ? value : null;
 
-    /// <summary>The runtime's per-user directory (Config.toml, Logs and the managed NAND, unless Config.toml sets nand_root: SysconfSeed.ResolveNandRoot); this tool keeps its state there too.</summary>
-    public static string UserDataDirectory => SysconfSeed.UserDataDirectory(null);
+    /// <summary>The runtime's per-user directory (Config.toml, Logs, Cache and the memory card); this tool keeps its state there too.</summary>
+    public static string UserDataDirectory => RuntimeConfiguration.UserDataDirectory(null);
+
+    /// <summary>Where the saves are: the GCI folder of memory card slot A (one .gci file per save) in <see cref="UserDataDirectory"/>.</summary>
+    public static string MemoryCardDirectory => RuntimeConfiguration.MemoryCardDirectory(null);
 
     private static string StatePath => Path.Combine(UserDataDirectory, "install-state.json");
 
@@ -394,16 +373,15 @@ internal static class Program
         Usage: {ProductNames.SetupBaseName} <command> [options]
                {ProductNames.SetupBaseName}            (from a terminal: guided install, or start the game when current)
 
-          install [--game DISC_IMAGE] [--sysconf FILE] [--install-dir DIR] [--force-clean-build]
+          install [--game DISC_IMAGE] [--install-dir DIR] [--force-clean-build]
                   [--translator-bin PATH] [--disc-tool-bin PATH] [--cc PATH] [--cxx PATH]
                   [--fuse-ld NAME_OR_PATH] [--cmake PATH] [--ninja PATH] [--native-prebuilt-dir DIR]
                   [--sysroot PATH] [--progress-json] [--workspace DIR]
-                Verify and extract your own {ProductNames.GameId} disc image, seed the NAND SYSCONF, translate
-                and compile the game locally, and install it.
-          uninstall        Remove the installed game and its menu entry (saves and settings are kept)
+                Verify and extract your own {ProductNames.GameId} GameCube disc image, translate and compile
+                the game locally, and install it.
+          uninstall        Remove the installed game and its menu entry (memory card saves and settings are kept)
           launch           Start the installed game
           check-products   Report whether the installed game is current
-          seed-sysconf [--sysconf FILE]          Copy a Wii SYSCONF into the runtime's NAND if it has none
           make-icon --data-root DIR --out DIR    Write the product icon from an extracted disc's DATA root
           unpack-payload --payload FILE --into DIR
                            Unpack a setup payload (.tar.xz) into a new or empty directory (used by the AppImage)

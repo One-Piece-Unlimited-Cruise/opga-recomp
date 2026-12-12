@@ -3,7 +3,7 @@ param([Parameter(Mandatory)] [string]$PayloadRoot)
 
 # Fails the release build when the installer payload carries anything derived from the game: a
 # translated executable, the user's disc or its files, translator output, or the product icon made
-# from the save banner. The payload ships tools and sources only; the user's machine produces the rest.
+# from the disc banner (files/opening.bnr). The payload ships tools and sources only; the user's machine produces the rest.
 
 $ErrorActionPreference = 'Stop'
 $PayloadRoot = [IO.Path]::GetFullPath($PayloadRoot)
@@ -14,15 +14,15 @@ $forbiddenNames = @(
     'base_translation_output.json', 'base_translation_sources.bin',
     'data_sections_init.cpp', 'data_sections_init_blobs.S', 'RuntimeConfig.h',
     'generated_func_aliases.cpp', 'translated_function_decls.h', 'shards.cmake',
-    'opga_recomp.ico', 'opga_recomp.png', 'opga_recomp_48.png', 'opga_recomp.rc',
-    'SYSCONF'
+    'opga_recomp.ico', 'opga_recomp.png', 'opga_recomp_48.png', 'opga_recomp.rc'
 )
-# Disc images and game executables, forbidden everywhere (programs/Recomp/.gitignore keeps the
-# same list out of git).
-$forbiddenExtensions = @('.iso', '.gcm', '.gcz', '.ciso', '.wbfs', '.wia', '.rvz', '.nkit', '.wad', '.dol', '.rel')
-# Game asset formats. Third-party tool and dependency trees may use the same extensions for
-# unrelated files (a .tpl template, for instance), so these apply to everything else.
-$forbiddenGameAssetExtensions = @('.aar', '.thp', '.tpl', '.brsar', '.brstm', '.dsy')
+# GameCube disc images and game executables, forbidden everywhere (programs/Recomp/.gitignore keeps
+# the disc and executable patterns out of git).
+$forbiddenExtensions = @('.iso', '.gcm', '.gcz', '.ciso', '.wia', '.rvz', '.tgc', '.nkit', '.dol', '.rel')
+# Game asset formats: the GOQEAF disc's CRI AFS archives of ADX audio, the oga2.apf archive, the Sofdec
+# SFD movies and the BNR1 banner, plus .dsy symbol files. Third-party tool and dependency trees may use
+# the same extensions for unrelated files, so these apply to everything else.
+$forbiddenGameAssetExtensions = @('.afs', '.adx', '.apf', '.sfd', '.bnr', '.dsy')
 # Matched anywhere in the payload-relative path.
 $forbiddenSegments = @(
     '\BuildWorkspace\generated\', '\BuildWorkspace\native-build\', '\BuildWorkspace\runtime\build\',

@@ -2,7 +2,8 @@
 //   node tools/make-icon.mjs [--dvd <extracted disc root>] [--out <dir>]
 // Source: files/opening.bnr, the GameCube disc banner (BNR1: 0x20-byte header, then the 96x32 RGB5A3 image in
 // 4x4 tiles at 0x20; vault entities/disc-layout). A GameCube disc has no save icon (the memory-card icon is
-// written by the game at run time), so the banner is centred on a transparent square.
+// written by the game at run time), so the icon is the banner's left 32x32 square (Luffy's face; the logo on the right
+// is unreadable at icon sizes), the same crop the launcher's ProductIcon.cs uses (IconCropX = 0).
 // Output (default build/icon/): opga_recomp.ico (16-256 px, PNG entries), opga_recomp.png (256 px),
 // opga_recomp_48.png (48 px) and opga_recomp.rc for the resource compiler.
 // The icon is game art, so it is generated into build/ like the translated code and never committed.
@@ -26,12 +27,10 @@ function readBanner(buf) {
     return { w, h, rgba: decodeRgb5a3(buf, 0x20, w, h) };
 }
 
-// Centre a w x h image on a transparent square of side max(w, h).
+// The left h x h square of a w x h image (crop x = 0), as in launcher ProductIcon.cs.
 function square(img) {
-    const n = Math.max(img.w, img.h), px = new Uint8Array(n * n * 4);
-    const ox = (n - img.w) >> 1, oy = (n - img.h) >> 1;
-    for (let y = 0; y < img.h; y++)
-        px.set(img.rgba.subarray(y * img.w * 4, (y + 1) * img.w * 4), ((y + oy) * n + ox) * 4);
+    const n = img.h, px = new Uint8Array(n * n * 4);
+    for (let y = 0; y < n; y++) px.set(img.rgba.subarray(y * img.w * 4, y * img.w * 4 + n * 4), y * n * 4);
     return { w: n, h: n, rgba: px };
 }
 
@@ -132,4 +131,4 @@ fs.writeFileSync(path.join(out, 'opga_recomp.ico'), ico(entries));
 fs.writeFileSync(path.join(out, 'opga_recomp.png'), entries.at(-1).png);
 fs.writeFileSync(path.join(out, 'opga_recomp_48.png'), entries[sizes.indexOf(48)].png);
 fs.writeFileSync(path.join(out, 'opga_recomp.rc'), '1 ICON "opga_recomp.ico"\n');
-console.log(`[make-icon] ${path.relative(root, bnrPath)} (96x32 RGB5A3 banner, centred on ${icon.w}x${icon.h}) -> ${path.join(out, 'opga_recomp.ico')} (${sizes.join('/')} px)`);
+console.log(`[make-icon] ${path.relative(root, bnrPath)} (96x32 RGB5A3 banner, left ${icon.w}x${icon.h} square) -> ${path.join(out, 'opga_recomp.ico')} (${sizes.join('/')} px)`);

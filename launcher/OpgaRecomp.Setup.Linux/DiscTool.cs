@@ -3,18 +3,21 @@ using System.Security.Cryptography;
 namespace OpgaRecomp.Setup.Linux;
 
 /// <summary>
-/// Validates and extracts the user's own One Piece Grand Adventure disc via `nodtool` (see
+/// Validates and extracts the user's own One Piece Grand Adventure GameCube disc via `nodtool` (see
 /// OpgaRecomp.Setup.Common/NodToolProvider.cs), a prebuilt MIT/Apache-2.0 CLI from encounter/nod.
 /// </summary>
 internal static class DiscTool
 {
-    /// <summary>Files an extracted disc must contain, relative to its DATA root.</summary>
+    /// <summary>
+    /// Files an extracted disc must contain, relative to its DATA root. files/opening.bnr, the GameCube banner, is the
+    /// product icon source.
+    /// </summary>
     public static readonly string[] RequiredFiles =
     [
         Path.Combine("sys", "main.dol"),
         Path.Combine("sys", "boot.bin"),
         Path.Combine("sys", "fst.bin"),
-        ProductIcon.TplRelativePath,
+        ProductIcon.BannerRelativePath,
     ];
 
     /// <summary>Validates and extracts the disc, returning the supported release it is.</summary>
@@ -28,9 +31,9 @@ internal static class DiscTool
         // Apple's classic linker refuses to link for x86_64.
         var nodTool = nodToolBin ?? await NodToolProvider.ResolveAsync(workspace, DownloadWithCurlAsync, cancellationToken);
 
-        // `nodtool info` only decodes the disc/partition headers (milliseconds); `nodtool extract` copies the whole
-        // data partition. The game id picks the release, so a wrong disc fails fast and an existing extraction is only
-        // reused for the same release.
+        // `nodtool info` only decodes the disc header (milliseconds); `nodtool extract` copies the whole GameCube
+        // file system (sys/ and files/). The game id picks the release, so a wrong disc fails fast and an existing
+        // extraction is only reused for the same release.
         reporter.Progress(InstallStages.ExtractDisc, "Reading the disc header", 2);
         var info = NodToolInfoParser.Parse(await RunAsync(nodTool, ["info", isoPath], cancellationToken));
         var manifest = releases.FirstOrDefault(release =>
@@ -74,8 +77,8 @@ internal static class DiscTool
     }
 
     /// <summary>
-    /// The extracted tree must be the clean GOQEAF disc: boot.bin names the game, main.dol has the pinned hash, and the
-    /// files the runtime and setup need are present.
+    /// The extracted tree must be the clean GOQEAF disc: boot.bin is a GameCube disc header naming the game, main.dol
+    /// has the pinned hash, and the files the runtime and setup need are present.
     /// </summary>
     public static void ValidateExtracted(string dataDir, ProjectManifest manifest)
     {
@@ -85,10 +88,14 @@ internal static class DiscTool
                 $"The disc extraction is missing required {ProductNames.GameTitle} files: " +
                 string.Join(", ", missing.Select(path => path.Replace('\\', '/'))) + ".");
 
-        var bootId = ReadGameId(Path.Combine(dataDir, "sys", "boot.bin"));
+        var (bootId, gameCubeMagic) = ReadDiscHeader(Path.Combine(dataDir, "sys", "boot.bin"));
         if (!string.Equals(bootId, manifest.GameId, StringComparison.Ordinal))
             throw new InvalidDataException(
                 $"sys/boot.bin names {bootId}, not {manifest.GameId}; extract the disc again.");
+        if (gameCubeMagic != GameCubeDiscMagic)
+            throw new InvalidDataException(
+                $"sys/boot.bin is not a GameCube disc header (magic 0x{gameCubeMagic:X8} at 0x1C, expected " +
+                $"0x{GameCubeDiscMagic:X8}); extract the disc again.");
 
         var dolSha = Sha256Of(Path.Combine(dataDir, "sys", "main.dol"));
         if (!string.Equals(dolSha, manifest.DolSha256, StringComparison.Ordinal))
@@ -99,11 +106,17 @@ internal static class DiscTool
         }
     }
 
-    private static string ReadGameId(string bootBin)
+    /// <summary>The GameCube disc magic, big-endian at offset 0x1C of the disc header (sys/boot.bin).</summary>
+    private const uint GameCubeDiscMagic = 0xC2339F3D;
+
+    /// <summary>The game id (offset 0, 6 ASCII bytes) and the GameCube magic (offset 0x1C) of sys/boot.bin.</summary>
+    private static (string GameId, uint GameCubeMagic) ReadDiscHeader(string bootBin)
     {
         using var stream = File.OpenRead(bootBin);
-        Span<byte> id = stackalloc byte[6];
-        return stream.Read(id) == 6 ? System.Text.Encoding.ASCII.GetString(id) : "";
+        Span<byte> header = stackalloc byte[0x20];
+        if (stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) < header.Length) return ("", 0);
+        return (System.Text.Encoding.ASCII.GetString(header[..6]),
+            System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(header[0x1C..]));
     }
 
     private const string ExtractionMarker = ".disc-extracted";

@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace OpgaRecomp.Setup.Common;
 
 /// <summary>
-/// Resolves the `nodtool` binary both installers use for Wii disc validation/extraction (see
+/// Resolves the `nodtool` binary both installers use for GameCube disc validation/extraction (see
 /// NodToolInfoParser.cs), replacing the earlier dependency on `dolphin-tool`/`DolphinTool.exe`. A
 /// caller can supply one directly; otherwise this downloads the matching prebuilt release binary
 /// from encounter/nod and caches it at launcher/artifacts/nodtool[.exe].

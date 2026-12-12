@@ -30,12 +30,27 @@ public static class RuntimeConfiguration
         ProductNames.FileSystemName, ConfigFileName);
 
     /// <summary>
-    /// The managed NAND of an ordinary (non-portable) installation: the NAND directory in the game's own per-user
-    /// folder, beside Config.toml (the runtime's <c>ManagedNandRootPath</c>, runtime/include/nand_path.h).
+    /// The memory card slot A folder below a user-data directory. The runtime hands its user-data directory
+    /// (runtime/src/main.cpp, <c>auroraConfig.userPath</c>) to aurora::card, which keeps one GCI file per save in
+    /// <c>&lt;user data&gt;/&lt;region&gt;/Card A</c>; the region comes from the 4th letter of the game code, and
+    /// GOQE is <c>USA</c> (third_party/aurora/lib/dolphin/card.cpp, <c>get_card_region</c> / <c>get_card_full_path</c>).
     /// </summary>
-    public static string ManagedNandRoot => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        ProductNames.FileSystemName, "NAND");
+    public static readonly string MemoryCardRelativePath = Path.Combine("USA", "Card A");
+
+    /// <summary>
+    /// The per-user data directory the runtime uses for <paramref name="installDirectory"/>: the portable root's
+    /// <c>UserData</c>, or the game's per-user application data folder. It holds Config.toml, the memory card,
+    /// Cache and Logs (runtime/include/runtime_config.h, <c>ApplicationDataDirectory</c>).
+    /// </summary>
+    public static string UserDataDirectory(string? installDirectory) =>
+        ConfigDirectory(ResolveConfigPath(installDirectory));
+
+    /// <summary>
+    /// Where the game's saves are: the GCI folder of memory card slot A in <see cref="UserDataDirectory"/>.
+    /// The runtime creates it on first use; setup never writes into it.
+    /// </summary>
+    public static string MemoryCardDirectory(string? installDirectory) =>
+        Path.Combine(UserDataDirectory(installDirectory), MemoryCardRelativePath);
 
     /// <summary>
     /// The configuration file that governs <paramref name="installDirectory"/>. This mirrors

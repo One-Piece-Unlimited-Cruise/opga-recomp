@@ -1,12 +1,12 @@
 name: Behaviour differs from the original game
-description: Something looks, sounds or plays differently than the game on Wii or in Dolphin.
+description: Something looks, sounds or plays differently than the game on a GameCube or in Dolphin.
 title: "[Bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Only report differences from the original game. Bugs that also happen on Wii or in Dolphin are the game's own.
+        Only report differences from the original game. Bugs that also happen on a GameCube or in Dolphin are the game's own.
   - type: textarea
     id: what
     attributes:

@@ -5,7 +5,7 @@ namespace OpgaRecomp.Setup.Common;
 /// <code>
 /// &lt;root&gt;\portable.txt   marker; its contents are irrelevant
 /// &lt;root&gt;\Install\       the installation directory
-/// &lt;root&gt;\UserData\      runtime user state (Config.toml, NAND, Cache, Logs)
+/// &lt;root&gt;\UserData\      runtime user state (Config.toml, the memory card in USA\Card A, Cache, Logs)
 /// </code>
 /// The runtime finds the same root independently (<c>runtime/include/runtime_config.h</c>,
 /// <c>PortableRootDirectory</c>); this class must keep the same marker name, layout, and depth bound.
@@ -76,7 +76,7 @@ public static class PortableRoot
         {
             File.WriteAllText(marker,
                 ProductNames.DisplayName + " portable installation." + Environment.NewLine +
-                "This marker makes the runtime keep Config.toml, NAND, Cache, and Logs in UserData\\ " +
+                "This marker makes the runtime keep Config.toml, the memory card (saves), Cache, and Logs in UserData\\ " +
                 "beside it instead of in the per-user application data folder." + Environment.NewLine +
                 "Delete it to make this installation use per-user application data again." +
                 Environment.NewLine);

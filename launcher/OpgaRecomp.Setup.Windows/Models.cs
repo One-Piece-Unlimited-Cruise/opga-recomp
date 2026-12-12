@@ -8,9 +8,6 @@ internal sealed class InstallOptions
     public required string GamePath { get; init; }
     public required string InstallDirectory { get; init; }
 
-    /// <summary>An explicit SYSCONF to seed the NAND with; null searches the Dolphin user folders.</summary>
-    public string? SysconfPath { get; init; }
-
     /// <summary>
     /// Establish a portable installation: the parent of <see cref="InstallDirectory"/> becomes the portable root, gets
     /// the <c>portable.txt</c> marker and a <c>UserData</c> directory, and all runtime user state stays inside it.

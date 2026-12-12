@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Entry point bundled in "One Piece Grand Recompilation Setup.app". The package contains
-# source and tools only; a user's own verified disc is extracted into Application Support.
+# source and tools only; a user's own verified GameCube disc is extracted into Application Support.
 set -euo pipefail
 
 resources=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 workspace_source="$resources/workspace"
 cmake_bin="$resources/tools/cmake/bin/cmake"
 app_name="One Piece Grand Recompilation"
-# The runtime's own per-user directory (kApplicationDirectoryName): Config.toml, Logs and the NAND live here.
+# The runtime's own per-user directory (kApplicationDirectoryName): Config.toml, Logs, Cache and the memory card
+# (aurora's GCI folder "USA/Card A", one .gci file per save) live here.
 support_root="$HOME/Library/Application Support/$app_name"
 workspace="$support_root/BuildWorkspace"
 products="$support_root/Products"
@@ -22,18 +23,17 @@ APPLESCRIPT
 }
 usage() {
     cat <<'EOF'
-Usage: setup.command --game IMAGE [--sysconf FILE] [--install-location {user|applications}]
+Usage: setup.command --game IMAGE [--install-location {user|applications}]
 
-Without arguments this script opens file pickers. It is normally launched by
+Without arguments this script opens a file picker for the disc image. It is normally launched by
 "One Piece Grand Recompilation Setup.app", not run directly.
 EOF
 }
 
-game=""; sysconf=""; install_location=applications
+game=""; install_location=applications
 while (($#)); do
     case "$1" in
         --game) game=${2:-}; shift 2 ;;
-        --sysconf) sysconf=${2:-}; shift 2 ;;
         --install-location) install_location=${2:-}; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) fail "unknown option: $1" ;;
@@ -73,7 +73,7 @@ ninja_bin="$host_tools/ninja"
 
 if [[ -z "$game" ]]; then
     game=$(/usr/bin/osascript <<'APPLESCRIPT'
-set selectedFile to choose file with prompt "Choose your own One Piece Grand Adventure disc image (NTSC-U, GOQEAF)"
+set selectedFile to choose file with prompt "Choose your own One Piece Grand Adventure GameCube disc image (NTSC-U, GOQEAF; ISO, GCM, RVZ, WIA, GCZ or CISO)"
 POSIX path of selectedFile
 APPLESCRIPT
 ) || exit 0
@@ -95,22 +95,6 @@ done
 
 mkdir -p "$support_root" "$products"
 
-# The game boots without a Wii SYSCONF in the NAND, but uses the console settings in one when the user has it:
-# an existing one is kept, otherwise one from a Dolphin user folder is copied. seed-sysconf fails only for an explicit
-# file that is not a SYSCONF; the user may then pick another one or continue without.
-seed_args=()
-if [[ -n "$sysconf" ]]; then seed_args+=(--sysconf "$sysconf"); fi
-if ! "$setup_cli" seed-sysconf ${seed_args[@]+"${seed_args[@]}"}; then
-    sysconf=$(/usr/bin/osascript <<'APPLESCRIPT'
-set selectedFile to choose file with prompt "That file is not a Wii SYSCONF. Choose the SYSCONF from your Wii (NAND /shared2/sys/SYSCONF) or from a Dolphin user folder (Wii/shared2/sys/SYSCONF), or cancel to continue without one."
-POSIX path of selectedFile
-APPLESCRIPT
-) || sysconf=""
-    if [[ -n "$sysconf" ]]; then
-        "$setup_cli" seed-sysconf --sysconf "$sysconf" || fail 'the chosen file is not a Wii SYSCONF'
-    fi
-fi
-
 "$resources/sync-workspace.command" "$workspace_source" "$workspace"
 
 # shellcheck source=../build-cache.sh
@@ -121,7 +105,7 @@ opga_resolve_project "$workspace" "$workspace/Assets" >/dev/null || fail 'the ex
 
 icon_dir="$workspace/build/icon"
 "$setup_cli" make-icon --data-root "$workspace/Assets/DATA" --out "$icon_dir" >/dev/null ||
-    fail 'the game icon could not be created from the disc'
+    fail 'the game icon could not be created from the disc banner (files/opening.bnr)'
 
 "$workspace/launcher/local-build-macos.command" --workspace "$workspace" --output-dir "$products" \
     --icon-dir "$icon_dir" --cmake "$cmake_bin" --ninja "$ninja_bin" --translator-bin "$translator"

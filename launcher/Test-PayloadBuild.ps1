@@ -101,7 +101,7 @@ output:
   root: generated
 "@)
 
-# An icon resource like the one the setup generates from the save banner (ProductIcon.cs writes
+# An icon resource like the one the setup generates from the disc banner (ProductIcon.cs writes
 # '1 ICON "opga_recomp.ico"'), so the resource compiler runs too. A 1x1 32-bit icon.
 $icons = Join-Path $stage 'icon'
 [IO.Directory]::CreateDirectory($icons) | Out-Null

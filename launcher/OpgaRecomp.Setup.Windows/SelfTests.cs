@@ -14,23 +14,29 @@ internal static class SelfTests
         Test("GCM extension", () => TestAcceptedExtension(".gcm"), failures);
         Test("GCZ extension", () => TestAcceptedExtension(".gcz"), failures);
         Test("CISO extension", () => TestAcceptedExtension(".ciso"), failures);
-        Test("WBFS extension", () => TestAcceptedExtension(".wbfs"), failures);
         Test("WIA extension", () => TestAcceptedExtension(".wia"), failures);
         Test("RVZ extension", () => TestAcceptedExtension(".RVZ"), failures);
-        Test("Unsupported extension", () =>
+        Test("TGC extension", () => TestAcceptedExtension(".tgc"), failures);
+        Test("Unsupported extensions", () =>
         {
-            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".nfs");
-            File.WriteAllBytes(path, [0]);
-            try
+            // NFS and WAD hold the other console's titles only; a ZIP is no disc image at all.
+            foreach (var extension in new[] { ".nfs", ".wad", ".zip" })
             {
-                try { InputValidation.ValidateExtension(path); throw new Exception("NFS was accepted."); }
-                catch (InvalidDataException) { }
+                var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + extension);
+                File.WriteAllBytes(path, [0]);
+                try
+                {
+                    try { InputValidation.ValidateExtension(path); throw new Exception($"{extension} was accepted."); }
+                    catch (InvalidDataException) { }
+                }
+                finally { File.Delete(path); }
             }
-            finally { File.Delete(path); }
         }, failures);
+        Test("Disc image dialog filter", TestDiscImageFilter, failures);
         Test("Disc compatibility", TestDiscCompatibility, failures);
         Test("Payload manifest releases", TestPayloadManifestReleases, failures);
         Test("Extracted game release validation", TestExtractedGameRelease, failures);
+        Test("GameCube disc header and banner", TestGameCubeDiscShape, failures);
         Test("Payload timestamp normalization", TestPayloadTimestampNormalization, failures);
         Test("Installed setup copy from the host bytes", TestPayloadHostExtraction, failures);
         Test("Payload packing round trip", TestPayloadPackRoundTrip, failures);
@@ -63,8 +69,9 @@ internal static class SelfTests
         Test("Game inspection state machine", TestGameStateMachine, failures);
         Test("Products report contract", TestProductsReport, failures);
         Test("Build progress step ids", TestBuildProgressSteps, failures);
-        Test("Product icon from the save banner", TestProductIcon, failures);
-        Test("SYSCONF seeding", TestSysconfSeed, failures);
+        Test("Product icon from the disc banner", TestProductIcon, failures);
+        Test("Memory card folder", TestMemoryCardFolder, failures);
+        Test("Uninstall keeps the user data", TestUninstallKeepsUserData, failures);
         Test("Product names match the runtime", TestProductNames, failures);
         foreach (var failure in failures) Console.Error.WriteLine("FAILED " + failure);
         Console.Out.WriteLine(failures.Count == 0
@@ -85,12 +92,13 @@ internal static class SelfTests
     private static void TestDiscCompatibility()
     {
         var manifest = OpgaManifest();
-        var selected = InputValidation.EnsureCompatibleDisc(new DiscHeader { GameId = "ripeaf" }, manifest);
+        var selected = InputValidation.EnsureCompatibleDisc(new DiscHeader { GameId = "goqeaf" }, manifest);
         if (!ReferenceEquals(selected, manifest.SupportedReleases[0]))
             throw new Exception("GOQEAF did not select its own release.");
 
-        // Other regions of the game and unrelated discs are refused with a message naming the supported release.
-        foreach (var unsupported in new[] { "RIPPAF", "RIPJAF", "RIPEAG", "RSBE01", "RSPP01" })
+        // Other regions or makers of the id and unrelated GameCube discs are refused with a message naming the
+        // supported release. (Only GOQEAF is a known id; the others are stand-ins of the same shape.)
+        foreach (var unsupported in new[] { "GOQPAF", "GOQJAF", "GOQEAG", "GALE01", "GZLE01" })
         {
             try
             {
@@ -146,7 +154,7 @@ internal static class SelfTests
 
         Reject("another schema", manifest => manifest.SchemaVersion = 3);
         Reject("no releases", manifest => manifest.SupportedReleases.Clear());
-        Reject("an unsupported release", manifest => manifest.SupportedReleases[0].GameId = "RSBE01");
+        Reject("an unsupported release", manifest => manifest.SupportedReleases[0].GameId = "GALE01");
         Reject("a missing input digest", manifest => manifest.SupportedReleases[0].DolSha256 = "");
         Reject("a duplicated release", manifest =>
             manifest.SupportedReleases.Add(new GameRelease { GameId = ProductNames.GameId, DolSha256 = dol }));
@@ -181,12 +189,20 @@ internal static class SelfTests
 
             Reject("A modified main.dol", new GameRelease { GameId = ProductNames.GameId, DolSha256 = TestDolSha256 });
             Reject("A disc header of another region",
-                new GameRelease { GameId = "RIUEAF", DolSha256 = release.DolSha256 });
-            File.Delete(Path.Combine(data, ProductIcon.TplRelativePath));
-            Reject("An extraction without the save banner", release);
+                new GameRelease { GameId = "GOQPAF", DolSha256 = release.DolSha256 });
+            File.Delete(Path.Combine(data, GameCubeDisc.BannerRelativePath));
+            Reject("An extraction without the disc banner", release);
             WriteFakeExtractedDisc(data);
-            File.Delete(Path.Combine(data, "sys", "boot.bin"));
+            File.WriteAllBytes(Path.Combine(data, GameCubeDisc.BannerRelativePath), new byte[FakeBannerLength]);
+            Reject("A banner without the BNR magic", release);
+            WriteFakeExtractedDisc(data);
+            File.Delete(Path.Combine(data, GameCubeDisc.DiscHeaderRelativePath));
             Reject("An extraction without a disc header", release);
+            WriteFakeExtractedDisc(data);
+            // The game id alone, with no GameCube disc magic at 0x1C (the shape of the other console's header).
+            File.WriteAllText(Path.Combine(data, GameCubeDisc.DiscHeaderRelativePath),
+                ProductNames.GameId + new string('\0', 26));
+            Reject("A disc header without the GameCube magic", release);
         }
         finally
         {
@@ -194,50 +210,93 @@ internal static class SelfTests
         }
     }
 
+    /// <summary>The GameCube shape checks setup applies to <c>sys\boot.bin</c> and <c>files\opening.bnr</c>.</summary>
+    private static void TestGameCubeDiscShape()
+    {
+        var expected = new[]
+        {
+            Path.Combine("sys", "main.dol"), Path.Combine("sys", "fst.bin"), Path.Combine("sys", "boot.bin"),
+            Path.Combine("files", "opening.bnr")
+        };
+        if (!GameCubeDisc.RequiredFiles.SequenceEqual(expected, StringComparer.Ordinal))
+            throw new Exception("The required file list is not main.dol, fst.bin, boot.bin and opening.bnr.");
+
+        var header = FakeDiscHeader();
+        if (!GameCubeDisc.HasDiscMagic(header)) throw new Exception("A GameCube disc header was refused.");
+        if (GameCubeDisc.HasDiscMagic(header.AsSpan(0, GameCubeDisc.DiscMagicOffset + 3)))
+            throw new Exception("A truncated disc header was accepted.");
+        header[GameCubeDisc.DiscMagicOffset] ^= 0xFF;
+        if (GameCubeDisc.HasDiscMagic(header)) throw new Exception("A header with a wrong disc magic was accepted.");
+
+        if (!GameCubeDisc.HasBannerMagic("BNR1"u8) || !GameCubeDisc.HasBannerMagic("BNR2"u8))
+            throw new Exception("A GameCube banner magic was refused.");
+        if (GameCubeDisc.HasBannerMagic("BNR3"u8) || GameCubeDisc.HasBannerMagic("BNR"u8) ||
+            GameCubeDisc.HasBannerMagic(FakeBannerTplMagic()))
+            throw new Exception("A file that is not a GameCube banner was accepted.");
+
+        var path = Path.Combine(Path.GetTempPath(), "opga-prefix-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            File.WriteAllBytes(path, [1, 2, 3]);
+            if (!GameCubeDisc.ReadPrefix(path, 8).SequenceEqual(new byte[] { 1, 2, 3 }) ||
+                !GameCubeDisc.ReadPrefix(path, 2).SequenceEqual(new byte[] { 1, 2 }))
+                throw new Exception("A file prefix was not read exactly.");
+        }
+        finally { File.Delete(path); }
+    }
+
+    /// <summary>A TPL magic: what the template's save banner was, never a GameCube disc banner.</summary>
+    private static byte[] FakeBannerTplMagic() => [0x00, 0x20, 0xAF, 0x30];
+
     /// <summary>The files an extracted GOQEAF disc must have, with stand-in contents.</summary>
     private static void WriteFakeExtractedDisc(string data)
     {
         Directory.CreateDirectory(Path.Combine(data, "sys"));
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(data, ProductIcon.TplRelativePath))!);
-        File.WriteAllText(Path.Combine(data, "sys", "main.dol"), "stand-in dol");
-        File.WriteAllText(Path.Combine(data, "sys", "fst.bin"), "fst");
-        File.WriteAllText(Path.Combine(data, "sys", "boot.bin"), ProductNames.GameId + new string('\0', 26));
-        File.WriteAllBytes(Path.Combine(data, ProductIcon.TplRelativePath), FakeBannerTpl());
+        Directory.CreateDirectory(Path.Combine(data, "files"));
+        File.WriteAllText(Path.Combine(data, GameCubeDisc.MainDolRelativePath), "stand-in dol");
+        File.WriteAllText(Path.Combine(data, GameCubeDisc.FstRelativePath), "fst");
+        File.WriteAllBytes(Path.Combine(data, GameCubeDisc.DiscHeaderRelativePath), FakeDiscHeader());
+        File.WriteAllBytes(Path.Combine(data, GameCubeDisc.BannerRelativePath), FakeBanner());
     }
 
-    /// <summary>
-    /// A save banner with the game's layout (image 0 a 192x64 banner, images 1 and 2 48x48 icon frames, all RGB5A3),
-    /// filled with a synthetic pattern. No game art is involved.
-    /// </summary>
-    private static byte[] FakeBannerTpl()
+    /// <summary>The first 0x40 bytes of a GOQEAF disc header: game id, disc magic at 0x1C, a stand-in title.</summary>
+    private static byte[] FakeDiscHeader()
     {
-        (int W, int H)[] images = [(192, 64), (48, 48), (48, 48)];
-        const int table = 12;
-        var headers = table + images.Length * 8;
-        var dataStart = headers + images.Length * 36;
-        var size = dataStart + images.Sum(image => image.W * image.H * 2);
-        var tpl = new byte[size];
-        BinaryPrimitives.WriteUInt32BigEndian(tpl, 0x0020AF30);
-        BinaryPrimitives.WriteUInt32BigEndian(tpl.AsSpan(4), (uint)images.Length);
-        BinaryPrimitives.WriteUInt32BigEndian(tpl.AsSpan(8), table);
-        var data = dataStart;
-        for (var i = 0; i < images.Length; i++)
+        var header = new byte[0x40];
+        System.Text.Encoding.ASCII.GetBytes(ProductNames.GameId).CopyTo(header, 0);
+        BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(GameCubeDisc.DiscMagicOffset), GameCubeDisc.DiscMagic);
+        System.Text.Encoding.ASCII.GetBytes("STAND-IN TITLE").CopyTo(header, 0x20);
+        return header;
+    }
+
+    /// <summary>A BNR1 banner is 0x1960 bytes: magic, 0x1C bytes of padding, the 96x32 image, then the text.</summary>
+    private const int FakeBannerLength = 0x1960;
+    private const int BannerImageOffset = 0x20;
+    private const int BannerWidth = 96;
+    private const int BannerHeight = 32;
+
+    /// <summary>
+    /// A disc banner with the GameCube layout (BNR1: a 96x32 RGB5A3 image in 4x4 texel tiles at 0x20), filled with a
+    /// synthetic pattern. No game art is involved.
+    /// </summary>
+    private static byte[] FakeBanner()
+    {
+        var banner = new byte[FakeBannerLength];
+        "BNR1"u8.CopyTo(banner);
+        for (var t = 0; t < BannerWidth * BannerHeight; t++)
         {
-            var header = headers + i * 36;
-            BinaryPrimitives.WriteUInt32BigEndian(tpl.AsSpan(table + i * 8), (uint)header);
-            BinaryPrimitives.WriteUInt16BigEndian(tpl.AsSpan(header), (ushort)images[i].H);
-            BinaryPrimitives.WriteUInt16BigEndian(tpl.AsSpan(header + 2), (ushort)images[i].W);
-            BinaryPrimitives.WriteUInt32BigEndian(tpl.AsSpan(header + 4), 5);
-            BinaryPrimitives.WriteUInt32BigEndian(tpl.AsSpan(header + 8), (uint)data);
-            for (var t = 0; t < images[i].W * images[i].H; t++)
-            {
-                // Alternate an opaque RGB555 texel and a translucent A3RGB444 texel.
-                var texel = (t & 1) == 0 ? (ushort)(0x8000 | ((t % 32) << 10) | 0x1F) : (ushort)((3 << 12) | 0x0F0);
-                BinaryPrimitives.WriteUInt16BigEndian(tpl.AsSpan(data + t * 2), texel);
-            }
-            data += images[i].W * images[i].H * 2;
+            // Alternate an opaque RGB555 texel and a translucent A3RGB444 texel. Texels 0 and 1 are pixels (0,0) and
+            // (1,0): the first two texels of the first tile.
+            var texel = (t & 1) == 0 ? (ushort)(0x8000 | ((t % 32) << 10) | 0x1F) : (ushort)((3 << 12) | 0x0F0);
+            BinaryPrimitives.WriteUInt16BigEndian(banner.AsSpan(BannerImageOffset + t * 2), texel);
         }
-        return tpl;
+        return banner;
+    }
+
+    private static void TestDiscImageFilter()
+    {
+        if (InputValidation.DiscImageFilterPattern != "*.iso;*.gcm;*.ciso;*.gcz;*.rvz;*.wia;*.tgc")
+            throw new Exception("The dialog filter does not list the accepted GameCube image formats.");
     }
 
     private static void TestAcceptedExtension(string extension)
@@ -684,11 +743,10 @@ internal static class SelfTests
         if (CommandLine.Parse(["--help"]).Mode != AppMode.Help) throw new Exception("--help was not recognised.");
 
         var silent = CommandLine.Parse([
-            "--silent", "--game", "game.iso", "--install-dir", "C:\\Games\\OPGA", "--sysconf", "D:\\SYSCONF",
-            "--progress-json"
+            "--silent", "--game", "game.iso", "--install-dir", "C:\\Games\\OPGA", "--progress-json"
         ]);
         if (silent.Mode != AppMode.SilentInstall || !silent.ProgressJson || silent.GamePath != "game.iso" ||
-            silent.SysconfPath != "D:\\SYSCONF" || silent.InstallDirectory != "C:\\Games\\OPGA")
+            silent.InstallDirectory != "C:\\Games\\OPGA")
             throw new Exception("The silent install contract did not parse.");
         if (CommandLine.Parse(["--silent", "--game", "game.iso"]).InstallDirectory != ProductInfo.DefaultInstallDirectory)
             throw new Exception("A silent install without --install-dir did not use the default folder.");
@@ -715,14 +773,13 @@ internal static class SelfTests
             throw new Exception("The product check contract did not parse.");
 
         var repair = CommandLine.Parse([
-            "--repair-products", "--install-dir", "C:\\Games\\OPGA", "--sysconf", "S", "--progress-json"
+            "--repair-products", "--install-dir", "C:\\Games\\OPGA", "--progress-json"
         ]);
-        if (repair.Mode != AppMode.RepairProducts || repair.SysconfPath != "S")
+        if (repair.Mode != AppMode.RepairProducts || repair.InstallDirectory != "C:\\Games\\OPGA" || !repair.ProgressJson)
             throw new Exception("The repair contract did not parse.");
 
         Rejects("Repair without an installation", "--repair-products", "--progress-json");
         Rejects("--progress-json outside an install", "--launch", "--progress-json");
-        Rejects("--sysconf with a product check", "--check-products", "--sysconf", "S");
         Rejects("--game with a launch", "--launch", "--game", "g.iso");
         Rejects("An install without a disc image", "--silent");
         Rejects("A value-less option", "--silent", "--game");
@@ -1810,7 +1867,11 @@ internal static class SelfTests
         public void Diagnostic(string line) => diagnostics.Add(line);
     }
 
-    /// <summary>The icon writer produces the files the resource compiler and the desktop entries consume.</summary>
+    /// <summary>
+    /// The icon writer produces the files the resource compiler and the desktop entries consume, from the disc banner
+    /// (<c>files\opening.bnr</c>). Assumes the GameCube ProductIcon API: <c>Generate(dataRoot, outputDirectory)</c>
+    /// and <c>ReadBanner(byte[])</c> returning the decoded 96x32 RGBA image.
+    /// </summary>
     private static void TestProductIcon()
     {
         var root = Path.Combine(Path.GetTempPath(), "opga-icon-" + Guid.NewGuid().ToString("N"));
@@ -1823,17 +1884,18 @@ internal static class SelfTests
             if (!png.Equals(Path.Combine(output, ProductIcon.BaseName + ".png"), StringComparison.Ordinal))
                 throw new Exception("The returned PNG is not the 256 px icon.");
 
-            static void ExpectPng(string path, int size)
+            static byte[] ExpectPng(string path)
             {
                 var bytes = File.ReadAllBytes(path);
                 if (!bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }))
                     throw new Exception($"{Path.GetFileName(path)} is not a PNG.");
-                if (BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(16)) != size ||
-                    BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(20)) != size)
-                    throw new Exception($"{Path.GetFileName(path)} is not {size}x{size}.");
+                return bytes;
             }
-            ExpectPng(png, 256);
-            ExpectPng(Path.Combine(output, ProductIcon.BaseName + "_48.png"), 48);
+            var large = ExpectPng(png);
+            if (BinaryPrimitives.ReadUInt32BigEndian(large.AsSpan(16)) != 256 ||
+                BinaryPrimitives.ReadUInt32BigEndian(large.AsSpan(20)) != 256)
+                throw new Exception($"{Path.GetFileName(png)} is not 256x256.");
+            ExpectPng(Path.Combine(output, ProductIcon.BaseName + "_48.png"));
 
             var ico = File.ReadAllBytes(Path.Combine(output, ProductIcon.BaseName + ".ico"));
             if (BinaryPrimitives.ReadUInt16LittleEndian(ico.AsSpan(2)) != 1 ||
@@ -1843,9 +1905,9 @@ internal static class SelfTests
                 $"1 ICON \"{ProductIcon.BaseName}.ico\"")
                 throw new Exception("The resource script does not name the icon.");
 
-            // The decoder honours both RGB5A3 texel forms.
-            var (width, height, rgba) = ProductIcon.ReadTpl(FakeBannerTpl(), 1);
-            if (width != 48 || height != 48) throw new Exception("Image 1 is not the 48x48 icon frame.");
+            // The decoder honours both RGB5A3 texel forms and the 4x4 tile order.
+            var (width, height, rgba) = ProductIcon.ReadBanner(FakeBanner());
+            if (width != BannerWidth || height != BannerHeight) throw new Exception("The banner is not 96x32.");
             if (rgba[3] != 255 || rgba[2] != 255)
                 throw new Exception("An opaque RGB555 texel decoded wrongly.");
             if (rgba[4 + 3] != (byte)Math.Round(3 * 255 / 7.0, MidpointRounding.AwayFromZero) || rgba[4 + 1] != 0xFF)
@@ -1853,14 +1915,8 @@ internal static class SelfTests
 
             try
             {
-                ProductIcon.ReadTpl(new byte[16], 1);
-                throw new Exception("A file without the TPL magic was accepted.");
-            }
-            catch (InvalidDataException) { }
-            try
-            {
-                ProductIcon.ReadTpl(FakeBannerTpl(), 5);
-                throw new Exception("A missing TPL image was accepted.");
+                ProductIcon.ReadBanner(new byte[16]);
+                throw new Exception("A file without the BNR magic was accepted.");
             }
             catch (InvalidDataException) { }
         }
@@ -1871,94 +1927,73 @@ internal static class SelfTests
     }
 
     /// <summary>
-    /// The SYSCONF lands where the runtime opens its NAND, an existing one is never replaced, and anything that is
-    /// not a SYSCONF is refused.
+    /// The saves are where the runtime's aurora memory card puts them: <c>&lt;user data&gt;\USA\Card A</c>, with the user
+    /// data in a portable root's UserData or in the game's own per-user folder.
     /// </summary>
-    private static void TestSysconfSeed()
+    private static void TestMemoryCardFolder()
     {
-        var root = Path.Combine(Path.GetTempPath(), "opga-sysconf-" + Guid.NewGuid().ToString("N"));
+        if (MemoryCardFolder.RegionDirectoryName != "USA" || MemoryCardFolder.RegionDirectoryNameFor("GOQPAF") != "EUR" ||
+            MemoryCardFolder.RegionDirectoryNameFor("GOQJAF") != "JAP")
+            throw new Exception("The memory card region folder differs from aurora's.");
+
+        var root = Path.Combine(Path.GetTempPath(), "opga-card-" + Guid.NewGuid().ToString("N"));
         try
         {
             PortableRoot.Create(root);
             var install = Path.Combine(root, PortableRoot.InstallDirectoryName);
             Directory.CreateDirectory(install);
-            var expectedNand = Path.Combine(root, PortableRoot.UserDataDirectoryName, "NAND");
-            if (!SysconfSeed.ResolveNandRoot(install).Equals(expectedNand, StringComparison.OrdinalIgnoreCase))
-                throw new Exception("A portable installation's NAND is not UserData\\NAND.");
+            var expected = Path.Combine(root, PortableRoot.UserDataDirectoryName, "USA", "Card A");
+            if (!MemoryCardFolder.SlotA(install).Equals(expected, StringComparison.OrdinalIgnoreCase))
+                throw new Exception("A portable installation's memory card is not UserData\\USA\\Card A.");
+            if (Directory.Exists(expected))
+                throw new Exception("Resolving the memory card folder created it.");
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
 
-            var source = Path.Combine(root, "SYSCONF.source");
-            var sysconf = new byte[SysconfSeed.SysconfLength];
-            "SCv0"u8.CopyTo(sysconf);
-            sysconf[100] = 0x42;
-            File.WriteAllBytes(source, sysconf);
-            var invalid = Path.Combine(root, "not-a-sysconf");
-            File.WriteAllBytes(invalid, new byte[SysconfSeed.SysconfLength]);
-            if (SysconfSeed.IsValidSysconf(invalid) || !SysconfSeed.IsValidSysconf(source))
-                throw new Exception("The SYSCONF shape check is wrong.");
-            try
-            {
-                SysconfSeed.EnsureSeeded(install, invalid, _ => { });
-                throw new Exception("A file without the SCv0 magic was seeded.");
-            }
-            catch (InvalidDataException) { }
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var ordinary = MemoryCardFolder.SlotA(
+            Path.Combine(Path.GetTempPath(), "opga-not-portable-" + Guid.NewGuid().ToString("N")));
+        if (!ordinary.Equals(Path.Combine(localAppData, ProductNames.FileSystemName, "USA", "Card A"),
+                StringComparison.OrdinalIgnoreCase))
+            throw new Exception("An ordinary installation's memory card is not in the game's own per-user folder.");
+    }
 
-            var seeded = SysconfSeed.EnsureSeeded(install, source, _ => { }) ?? throw new Exception("An explicit SYSCONF was not seeded.");
-            if (!seeded.Equals(Path.Combine(expectedNand, SysconfSeed.NandRelativePath),
-                    StringComparison.OrdinalIgnoreCase) ||
-                !File.ReadAllBytes(seeded).SequenceEqual(sysconf))
-                throw new Exception("The SYSCONF was not copied into the NAND.");
+    /// <summary>
+    /// The uninstaller removes the installation folder but never the user data (settings and memory card saves), even
+    /// when the user installed into a folder that contains it.
+    /// </summary>
+    private static void TestUninstallKeepsUserData()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "opga-uninstall-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // Ordinary case: the user data is elsewhere and the whole folder goes.
+            var install = Path.Combine(root, "Install");
+            var userData = Path.Combine(root, "UserData");
+            Directory.CreateDirectory(Path.Combine(install, "game"));
+            File.WriteAllText(Path.Combine(install, "game", "x.bin"), "x");
+            var save = Path.Combine(userData, "USA", "Card A", "01-GOQE-save.gci");
+            Directory.CreateDirectory(Path.GetDirectoryName(save)!);
+            File.WriteAllText(save, "save");
+            UninstallService.DeleteInstallation(install, userData);
+            if (Directory.Exists(install) || !File.Exists(save))
+                throw new Exception("An ordinary uninstall did not remove exactly the installation folder.");
 
-            // The game writes its own settings into the NAND copy; a second install must keep them.
-            var modified = (byte[])sysconf.Clone();
-            modified[100] = 0x43;
-            File.WriteAllBytes(seeded, modified);
-            SysconfSeed.EnsureSeeded(install, source, _ => { });
-            if (File.ReadAllBytes(seeded)[100] != 0x43)
-                throw new Exception("An existing NAND SYSCONF was overwritten.");
-
-            // Without a source anywhere the SYSCONF is optional: a note, no file, no failure.
-            var otherInstall = Path.Combine(root, "other", PortableRoot.InstallDirectoryName);
-            PortableRoot.Create(Path.Combine(root, "other"));
-            Directory.CreateDirectory(otherInstall);
-            var fakeDolphin = Path.Combine(root, "fake-dolphin");
-            SysconfSeed.DolphinUserDirectoriesOverride = [fakeDolphin];
-            try
-            {
-                var notes = new List<string>();
-                if (SysconfSeed.EnsureSeeded(otherInstall, null, notes.Add) is not null ||
-                    !notes.Contains(SysconfSeed.NotFoundNote) ||
-                    File.Exists(Path.Combine(SysconfSeed.ResolveNandRoot(otherInstall), SysconfSeed.NandRelativePath)))
-                    throw new Exception("A missing SYSCONF was not treated as optional.");
-
-                // A Dolphin user folder that has one is found and copied.
-                var dolphinSysconf = Path.Combine(fakeDolphin, "Wii", SysconfSeed.NandRelativePath);
-                Directory.CreateDirectory(Path.GetDirectoryName(dolphinSysconf)!);
-                File.WriteAllBytes(dolphinSysconf, sysconf);
-                if (SysconfSeed.FindDolphinSysconf() != dolphinSysconf ||
-                    SysconfSeed.EnsureSeeded(otherInstall, null, _ => { }) is not { } fromDolphin ||
-                    !File.ReadAllBytes(fromDolphin).SequenceEqual(sysconf))
-                    throw new Exception("The SYSCONF in a Dolphin user folder was not found and seeded.");
-            }
-            finally
-            {
-                SysconfSeed.DolphinUserDirectoriesOverride = null;
-            }
-
-            // A configured nand_root wins over the managed NAND directory.
-            var custom = Path.Combine(root, "custom-nand");
-            Directory.CreateDirectory(custom);
-            var configPath = RuntimeConfiguration.ResolveConfigPath(install);
-            File.WriteAllText(configPath, $"[paths]\nnand_root = \"{custom.Replace("\\", "/")}\"\n");
-            if (!SysconfSeed.ResolveNandRoot(install).Equals(custom, StringComparison.OrdinalIgnoreCase))
-                throw new Exception("Config.toml nand_root was not honoured.");
-
-            // An ordinary installation uses the game's own managed NAND (unless the user's own Config.toml sets one).
-            var userConfig = RuntimeConfiguration.ApplicationDataConfigPath;
-            if (RuntimeConfiguration.GetResolvedPath(userConfig, "nand_root") is null &&
-                !SysconfSeed.ResolveNandRoot(
-                    Path.Combine(Path.GetTempPath(), "opga-not-portable-" + Guid.NewGuid().ToString("N"))).Equals(
-                    RuntimeConfiguration.ManagedNandRoot, StringComparison.OrdinalIgnoreCase))
-                throw new Exception("An ordinary installation's NAND is not the game's own managed NAND.");
+            // Overlap: the user data lies inside the installation folder; it and the folders above it stay.
+            var nestedUserData = Path.Combine(install, "data", "UserData");
+            var nestedSave = Path.Combine(nestedUserData, "USA", "Card A", "01-GOQE-save.gci");
+            Directory.CreateDirectory(Path.GetDirectoryName(nestedSave)!);
+            File.WriteAllText(nestedSave, "save");
+            File.WriteAllText(Path.Combine(install, "data", "sibling.txt"), "x");
+            Directory.CreateDirectory(Path.Combine(install, "game"));
+            File.WriteAllText(Path.Combine(install, "setup.exe"), "x");
+            UninstallService.DeleteInstallation(install, nestedUserData);
+            if (!File.Exists(nestedSave) || Directory.Exists(Path.Combine(install, "game")) ||
+                File.Exists(Path.Combine(install, "setup.exe")) || File.Exists(Path.Combine(install, "data", "sibling.txt")))
+                throw new Exception("An uninstall over the user data removed the saves or kept installed files.");
         }
         finally
         {
@@ -1971,14 +2006,16 @@ internal static class SelfTests
     {
         if (ProductNames.FileSystemName != "One Piece Grand Recompilation")
             throw new Exception("The file-system name differs from the runtime's kApplicationDirectoryName.");
+        if (ProductNames.GameId != "GOQEAF")
+            throw new Exception("The supported game id is not GOQEAF (projects/opga/recomp.yml).");
         if (!RuntimeConfiguration.ApplicationDataConfigPath.EndsWith(
                 Path.Combine(ProductNames.FileSystemName, RuntimeConfiguration.ConfigFileName), StringComparison.Ordinal))
             throw new Exception("The per-user Config.toml is not in the runtime's application data directory.");
-        // nand_path.h ManagedNandRootPath: the NAND lives in the game's own folder, beside Config.toml.
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (!RuntimeConfiguration.ManagedNandRoot.Equals(
-                Path.Combine(localAppData, ProductNames.FileSystemName, "NAND"), StringComparison.Ordinal))
-            throw new Exception("The managed NAND is not in the game's own per-user folder.");
+        // aurora's userPath is the runtime's ApplicationDataDirectory, the folder holding Config.toml; the memory
+        // card folders are below it.
+        if (!MemoryCardFolder.UserDataDirectory(null).Equals(
+                Path.GetDirectoryName(RuntimeConfiguration.ApplicationDataConfigPath), StringComparison.Ordinal))
+            throw new Exception("The memory card user path is not the folder holding Config.toml.");
         if (PortableRoot.MarkerFileName != "portable.txt" || PortableRoot.UserDataDirectoryName != "UserData" ||
             PortableRoot.MaximumSearchDepth != 4)
             throw new Exception("The portable layout differs from the runtime's.");

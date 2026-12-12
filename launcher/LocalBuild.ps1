@@ -282,7 +282,7 @@ try {
         Get-ChildItem -LiteralPath $build -Filter '*.dll' -File |
             Copy-Item -Destination $OutputDirectory
         $dspRom = Join-Path $build 'dsp_coef.bin'
-        Assert-File $dspRom 'Wii DSP coefficient ROM beside the executable'
+        Assert-File $dspRom 'DSP coefficient ROM beside the executable'
         Copy-Item -LiteralPath $dspRom -Destination (Join-Path $OutputDirectory 'dsp_coef.bin')
         $redist = Join-Path $Toolkit 'Redist'
         if (Test-Path -LiteralPath $redist -PathType Container) {

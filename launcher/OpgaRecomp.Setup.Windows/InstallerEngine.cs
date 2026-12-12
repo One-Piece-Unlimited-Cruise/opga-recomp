@@ -41,18 +41,10 @@ internal sealed class InstallerEngine
 
         // The disc decides which release's inputs everything below expects, so it is identified before any reuse
         // decision or toolkit extraction.
-        _reporter.Progress(InstallStages.Validate, "Checking the Wii disc image...", 1);
+        _reporter.Progress(InstallStages.Validate, "Checking the GameCube disc image...", 1);
         var nodTool = payload.ExtractDiscTool(Path.Combine(staging, "disc-tool"));
         var header = await InputValidation.ReadDiscHeaderAsync(nodTool, options.GamePath, cancellationToken);
         var release = InputValidation.EnsureCompatibleDisc(header, manifest);
-
-        // An explicit SYSCONF is checked here, before hours of work. The NAND is only written after a successful
-        // publication; without any SYSCONF the game still boots (SysconfSeed).
-        var sysconfSource = options.SysconfPath is null ? null : Path.GetFullPath(options.SysconfPath);
-        if (sysconfSource is not null && !SysconfSeed.IsValidSysconf(sysconfSource))
-            throw new InvalidDataException(SysconfSeed.InvalidMessage(sysconfSource));
-        if (sysconfSource is null && !SysconfSeed.IsValidSysconf(PlannedSysconfPath(installDirectory, options.Portable)))
-            sysconfSource = SysconfSeed.FindDolphinSysconf();
 
         if (options.Portable)
         {
@@ -111,7 +103,6 @@ internal sealed class InstallerEngine
             PrepareMetadata(staging, manifest, BuildInstallState(existing.ReadInstallState(), installDirectory,
                 manifest, release, buildFilesRemoved: true));
             Publish(staging, installDirectory, [], cancellationToken, createShortcuts: firstInstall);
-            SeedSysconf(installDirectory, sysconfSource);
             return;
         }
 
@@ -143,7 +134,6 @@ internal sealed class InstallerEngine
                 AddRuntimeAssetPublicationEntries(releaseEntries, staging, installDirectory,
                     candidateRuntimeAssetsFingerprint, remainingCancellation);
             Publish(staging, installDirectory, releaseEntries, remainingCancellation, createShortcuts: firstInstall);
-            SeedSysconf(installDirectory, sysconfSource);
             if (!options.KeepBuildFiles) RemoveBuildFiles(existing, _reporter);
             return;
         }
@@ -160,7 +150,6 @@ internal sealed class InstallerEngine
 
         await PublishToolkitAndBuildAsync(existing, staging, workspace, manifest, release, previousState,
             stagedGameAssets, createShortcuts: firstInstall, cancellationToken: cancellationToken);
-        SeedSysconf(installDirectory, sysconfSource);
         if (!options.KeepBuildFiles) RemoveBuildFiles(existing, _reporter);
     }
 
@@ -211,31 +200,6 @@ internal sealed class InstallerEngine
             }
         }
         reporter.Progress(InstallStages.Publish, "Installation complete.", 99);
-    }
-
-    private void SeedSysconf(string installDirectory, string? source)
-    {
-        try
-        {
-            SysconfSeed.EnsureSeeded(installDirectory, source, _reporter.Diagnostic);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            throw new IOException("The game was installed, but its NAND SYSCONF could not be written: " + ex.Message,
-                ex);
-        }
-    }
-
-    /// <summary>
-    /// The SYSCONF an installation at <paramref name="installDirectory"/> will read once published. A portable root
-    /// does not exist yet during the preflight, so its NAND is derived from where it will be created.
-    /// </summary>
-    private static string PlannedSysconfPath(string installDirectory, bool portable)
-    {
-        var nandRoot = portable
-            ? Path.Combine(PortableRoot.UserDataDirectory(Path.GetDirectoryName(installDirectory)!), "NAND")
-            : SysconfSeed.ResolveNandRoot(installDirectory);
-        return Path.Combine(nandRoot, SysconfSeed.NandRelativePath);
     }
 
     internal static bool MustRefreshToolkit(bool sameToolkit, bool samePackageContent, bool nodToolPresent) =>
@@ -470,16 +434,21 @@ internal sealed class InstallerEngine
 
     internal static void ValidateExtractedGame(string dataRoot, GameRelease release)
     {
-        var dol = Path.Combine(dataRoot, "sys", "main.dol");
-        var fst = Path.Combine(dataRoot, "sys", "fst.bin");
-        var boot = Path.Combine(dataRoot, "sys", "boot.bin");
-        var banner = Path.Combine(dataRoot, ProductIcon.TplRelativePath);
-        var missing = new[] { dol, fst, boot, banner }.Where(path => !File.Exists(path))
-            .Select(path => Path.GetRelativePath(dataRoot, path)).ToList();
+        var missing = GameCubeDisc.RequiredFiles.Where(path => !File.Exists(Path.Combine(dataRoot, path))).ToList();
         if (missing.Count > 0)
             throw new InvalidDataException(
                 $"The disc extraction is missing required {ProductNames.GameTitle} files: " +
                 string.Join(", ", missing) + ".");
+
+        var dol = Path.Combine(dataRoot, GameCubeDisc.MainDolRelativePath);
+        var boot = Path.Combine(dataRoot, GameCubeDisc.DiscHeaderRelativePath);
+        var banner = Path.Combine(dataRoot, GameCubeDisc.BannerRelativePath);
+        if (!GameCubeDisc.HasDiscMagic(GameCubeDisc.ReadPrefix(boot, GameCubeDisc.DiscMagicOffset + 4)))
+            throw new InvalidDataException(
+                $"{GameCubeDisc.DiscHeaderRelativePath} is not a GameCube disc header (no disc magic " +
+                $"{GameCubeDisc.DiscMagic:X8} at 0x{GameCubeDisc.DiscMagicOffset:X}).");
+        if (!GameCubeDisc.HasBannerMagic(GameCubeDisc.ReadPrefix(banner, 4)))
+            throw new InvalidDataException($"{GameCubeDisc.BannerRelativePath} is not a GameCube disc banner.");
 
         var mismatches = new List<string>();
         var discGameId = Installation.ReadDiscGameId(dataRoot);

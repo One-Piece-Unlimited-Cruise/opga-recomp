@@ -43,11 +43,15 @@ internal static class UninstallService
 
         var installation = new Installation(installDirectory);
         string? configPath = null;
-        string? nandRoot = null;
+        // The memory card folders hold the user's saves. They live in the runtime's user-data directory, outside the
+        // installation folder (a portable installation keeps them in UserData beside Install), and are never removed.
+        string? savesDirectory = null;
+        string? userDataDirectory = null;
         TryCleanup("locate the runtime configuration", quiet, () =>
         {
             configPath = RuntimeConfiguration.ResolveConfigPath(installDirectory);
-            nandRoot = SysconfSeed.ResolveNandRoot(installDirectory);
+            userDataDirectory = MemoryCardFolder.UserDataDirectory(installDirectory);
+            savesDirectory = MemoryCardFolder.SavesDirectory(installDirectory);
         });
 
         if (configPath is not null)
@@ -66,7 +70,8 @@ internal static class UninstallService
         {
             try
             {
-                if (Directory.Exists(installDirectory)) Directory.Delete(installDirectory, recursive: true);
+                if (Directory.Exists(installDirectory))
+                    DeleteInstallation(installDirectory, userDataDirectory);
                 lastError = null;
                 break;
             }
@@ -89,9 +94,18 @@ internal static class UninstallService
         if (!quiet)
             Console.Out.WriteLine(ProductNames.DisplayName + " was removed from this computer. Your settings stay in " +
                                   (configPath is null ? "the user data folder" : Path.GetDirectoryName(configPath)) +
-                                  " and your saves in " + (nandRoot ?? "the NAND folder") + ".");
+                                  " and your memory card saves in " + (savesDirectory ?? "the memory card folder") +
+                                  ".");
         return 0;
     }
+
+    /// <summary>
+    /// Deletes <paramref name="installDirectory"/>, except the runtime's user-data directory (settings and the memory
+    /// card saves) when the user chose an installation folder that contains it: that subtree and the folders on the
+    /// way to it stay, everything else goes. Without that overlap this is a plain recursive delete.
+    /// </summary>
+    internal static void DeleteInstallation(string installDirectory, string? userDataDirectory) =>
+        FileSystemUtilities.DeleteDirectoryExcept(installDirectory, userDataDirectory);
 
     private static void TryCleanup(string description, bool quiet, Action cleanup)
     {

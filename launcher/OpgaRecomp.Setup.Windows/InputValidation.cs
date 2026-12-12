@@ -6,18 +6,28 @@ namespace OpgaRecomp.Setup.Windows;
 
 internal static class InputValidation
 {
-    private static readonly HashSet<string> SupportedDiscImageExtensions = new(
-        [".iso", ".gcm", ".gcz", ".ciso", ".wbfs", ".wia", ".rvz"],
-        StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// The GameCube disc image formats nodtool (encounter/nod) reads: ISO (GCM), CISO, GCZ, WIA / RVZ and TGC. The
+    /// other formats it reads are containers for the other console's discs only.
+    /// </summary>
+    internal static readonly string[] SupportedDiscImageExtensions =
+        [".iso", ".gcm", ".ciso", ".gcz", ".rvz", ".wia", ".tgc"];
+
+    private static readonly HashSet<string> SupportedDiscImageExtensionSet = new(
+        SupportedDiscImageExtensions, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The file dialog filter pattern for <see cref="SupportedDiscImageExtensions"/> (<c>*.iso;*.gcm;...</c>).</summary>
+    internal static string DiscImageFilterPattern =>
+        string.Join(';', SupportedDiscImageExtensions.Select(extension => "*" + extension));
 
     public static void ValidateExtension(string gamePath)
     {
         if (!File.Exists(gamePath))
             throw new FileNotFoundException("The selected game image does not exist.", gamePath);
         var extension = Path.GetExtension(gamePath);
-        if (!SupportedDiscImageExtensions.Contains(extension))
+        if (!SupportedDiscImageExtensionSet.Contains(extension))
             throw new InvalidDataException(
-                "Select a complete Wii disc image in ISO, GCM, GCZ, CISO, WBFS, WIA, or RVZ format.");
+                "Select a complete GameCube disc image in ISO, GCM, CISO, GCZ, RVZ, WIA, or TGC format.");
     }
 
     public static async Task<DiscHeader> ReadDiscHeaderAsync(string nodTool, string gamePath,
