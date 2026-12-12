@@ -47,6 +47,9 @@ extern "C" void PAD_HLE_SetRumbleEnabled(bool enabled);
 
 extern "C" int g_gxFrameCount;
 
+extern "C" void PAD_HLE_OnSdlEvent(const SDL_Event* event);  // hle/opga/pad.cpp
+extern "C" void PAD_HLE_ResetMouseLayer();
+
 namespace settings_overlay {
 namespace {
 
@@ -275,13 +278,38 @@ void DrawRumbleSettings() {
 }
 
 // The game reads GameCube controllers through PAD (hle/opga/pad.cpp on aurora's PAD layer): SDL gamepads take the
-// four controller ports, and the keyboard also drives port 1 with Dolphin's default layout.
+// four controller ports, and the keyboard and mouse also drive port 1 (the scheme is in hle/opga/pad.cpp).
+void DrawKeyboardMouseTable() {
+    static const char* const kRows[][2] = {
+        {"Left mouse", "A: accept, first attack"},  {"Right mouse", "B: back, throw"},
+        {"F", "X: second attack"},                  {"Space", "Y: jump"},
+        {"Q", "L: super / support attacks"},        {"E", "R: range / specialty attacks"},
+        {"Tab", "Z"},                               {"Enter / Esc", "START: pause"},
+        {"W A S D", "Control stick: move"},         {"Middle mouse drag", "C-stick: camera, Sea Map"},
+        {"I J K L", "C-stick"},                     {"Mouse wheel", "D-pad up / down: lists, menus"},
+        {"Arrow keys", "D-pad"},
+    };
+    if (!ImGui::BeginTable("##keyboard_mouse", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
+        return;
+    }
+    for (const auto& row : kRows) {
+        ImGui::TableNextRow();
+        ImGui::TableSetColumnIndex(0);
+        ImGui::TextUnformatted(row[0]);
+        ImGui::TableSetColumnIndex(1);
+        ImGui::TextUnformatted(row[1]);
+    }
+    ImGui::EndTable();
+}
+
 void DrawControllerSettings() {
     ImGui::Dummy(ImVec2(kControllerMenuWidth, 0.0f));
     PushMenuTextWrap();
     ImGui::TextUnformatted("The game reads GameCube controllers. Connected gamepads take ports 1 to 4; the keyboard "
-                           "also drives port 1 (see Controls in the README).");
+                           "and mouse also drive port 1:");
     ImGui::PopTextWrapPos();
+    DrawKeyboardMouseTable();
+    ImGui::Spacing();
     bool anyGamepad = false;
     for (uint32_t port = 0; port < PAD_CHANMAX; ++port) {
         const char* name = PADGetName(port);
@@ -823,6 +851,13 @@ void HandleEvents(const AuroraEvent* events) noexcept {
         if (ev->type != AURORA_SDL_EVENT) {
             continue;
         }
+        // The game's mouse layer (hle/opga/pad.cpp: wheel, middle-button drag, Esc = START) sees the event only while
+        // the overlay does not hold the input; checked before this event can open or close the overlay.
+        if (!InputBindings::InputBlocked()) {
+            PAD_HLE_OnSdlEvent(&ev->sdl);
+        } else {
+            PAD_HLE_ResetMouseLayer();
+        }
         controller_mapping_wizard::HandleSdlEvent(ev->sdl);
         if (g_rebind.active && (IsToggleKey(ev->sdl, SDL_SCANCODE_BACKSPACE) ||
                                 IsToggleKey(ev->sdl, SDL_SCANCODE_DELETE))) {
@@ -844,7 +879,7 @@ void HandleEvents(const AuroraEvent* events) noexcept {
             } else if (g_topBarVisible) {
                 SetTopBarVisible(false);
             }
-            // With nothing open, Esc belongs to the game (keyboard bindings on PAD port 1); the exit prompt stays on
+            // With nothing open, Esc belongs to the game (START on PAD port 1, hle/opga/pad.cpp); the exit prompt stays on
             // the F10 top bar and the window close button.
             ApplyInputBlockState();
         }

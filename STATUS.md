@@ -52,11 +52,24 @@ sections below.
 | M3 | Wii-only runtime layers replaced (memory map, boot globals, DVD, IOS / NAND / SC / ES / WPAD / BT / WC24 off) | done | 2026-12-12 | `tools/m3-gate.mjs` FINISHED: no Wii-only file or identifier in runtime code (allowlist: aurora's `mem2Size` field = ARAM size, `AURORA_TARGET_RVL OFF`); MEM1-only memory map; GameCube disc (byte offsets, real header); Wii AX mixer, Bluetooth / Wii Remote, NAND, Riivolution, WC24, Hollywood, SC removed | none | `tools/m3-gate.mjs`, `tools/m3_allowlist.tsv`, `runtime/tests/dvd_gamecube_tests.cpp` |
 | M4 | Boot to `main` (OSInit, `[opga] milestone main`) | done | 2026-12-12 | `[opga] milestone main` | none | `build/logs/run.log` |
 | M5 | First GX frame, VI | done | 2026-12-12 | GX frames at 60 FPS: memory-card prompt, publisher logo | none | `hle/gx/`, `hle/vi.cpp`; `build/logs/pad_*.png` |
-| M6 | GameCube controller through PAD (aurora::pad), keyboard / mouse mapping | partial | 2026-12-12 | PAD on aurora: SDL gamepads, keyboard (Dolphin defaults), `OPGA_PAD_SCRIPT` for tests | mouse mapping | `hle/opga/pad.cpp` |
+| M6 | GameCube controller through PAD (aurora::pad), keyboard / mouse mapping | done | 2026-12-12 | SDL gamepads; keyboard and mouse scheme on port 1 (left / right mouse = A / B, wheel = D-pad, middle drag = C-stick, WASD, Space = Y ...); F10 page lists it; `m6-gate` 53/53 | - | `hle/opga/pad.cpp`, `tools/m6-gate.mjs` |
 | M7 | Audio: AI / DSP / AX or the game's own mixer, ARAM through aurora AR / ARQ, CRI ADX streams | partial | 2026-12-12 | ARAM layer; GameCube AX microcode HLE; menu sounds, the opening movie's audio and the title music reach the host | `itd` not implemented; not checked by ear (mono output is the game's default Sound: Mono; Stereo plays in stereo) | `hle/opga/ar.cpp`, `hle/audio/ax_gc.cpp`; `build/logs/opga_audio.wav` |
 | M8 | Memory-card saves through CARD (aurora::card) | done | 2026-12-12 | the game creates, writes and stamps its 3-block save (a valid GCI, `AF-GOQE-ONE PIECE_GRAND ADVENTURE.gci`) and loads it on the next boot; a setting saved in run A (Sound: Stereo) is back in run B | none | `tools/m8-check.mjs`, `tools/m8-gate.mjs`, `build/logs/m8/` |
 | M9 | Sofdec movies (`movie/*.sfd`), title screen, a battle | partial | 2026-12-12 | the opening movie (`movie/oga2op.sfd`) plays with picture and sound; the Sofdec / ADX logos, the title screen, the main menu, Options and Grand Adventure (captain select, intro text, the Sea Map) draw at 60 FPS | a battle not checked | `build/logs/title_screen.png`, `build/logs/middleware_logos.png`, `build/logs/grand_adventure_*.png` |
 | M10 | Launcher: GameCube disc check and extraction (no partitions), memory card instead of NAND / SYSCONF | done | 2026-12-12 | `tools/m10-gate.mjs` FINISHED (no Wii-era text under launcher/); GameCube-only disc check (nodtool info), extraction byte-identical to `data/extract`; memory card instead of NAND / SYSCONF; icon from `opening.bnr`; Windows self-tests pass | none | `tools/m10-gate.mjs`, `tools/m10_allowlist.tsv`, `build/logs/m10_e2e_install.log` |
+
+**Keyboard and mouse (M6, 2026-12-12).** Port 1 takes the keyboard and mouse beside any SDL gamepad
+(`hle/opga/pad.cpp`, README "Controls"). aurora's key bindings carry the buttons and sticks: left / right mouse = A / B,
+F = X, Space = Y (jump), Q = L, E = R (also the analog triggers), Tab = Z, Enter = START, W A S D = control stick,
+I J K L = C-stick, arrows = D-pad. A runtime mouse layer, fed from the overlay's SDL event loop, adds the rest: one D-pad
+up / down press per wheel notch, a middle-button drag as a virtual C-stick (100 px = full tilt, centred on release) and
+Esc as a second START; the middle button alone presses nothing (the game has no lock-on). While the F10 overlay is open
+the game sees an idle controller and Esc only closes the overlay. The controller page shows the table.
+`OPGA_INPUT_SCRIPT` pushes real SDL key / mouse / wheel / motion events for tests, and PADRead logs the game's own
+decoded input word (0x80392430 + 4). `node tools/m6-check.mjs` (two runs, no PAD script) then `node tools/m6-gate.mjs`:
+every binding reaches the guest PADStatus and the game's decoded bits; with the keyboard and mouse alone the game gets
+from the memory-card prompt (left mouse retries the card, Left + left mouse cancels) past the movie to the main menu
+(the wheel moves its cursor), into Grand Adventure and the Sea Map, where the drag pans the view.
 
 **Memory-card saves (M8, 2026-12-12).** `node tools/m8-check.mjs` runs the game twice with scripted input on an empty
 card folder (the dev `UserData/USA` is moved aside and restored): run A cancels the "no game data" load, opens

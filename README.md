@@ -49,6 +49,31 @@ What is set up for GameCube already:
 > Nobody here will tell you where to get the game. Dumping your own disc is on you, and links to game files won't be
 > provided or tolerated.
 
+## Controls
+
+Gamepads connected through SDL take GameCube controller ports 1 to 4. The keyboard and mouse also drive port 1:
+
+| Key / mouse | GameCube | Used for |
+|---|---|---|
+| Left mouse button | A | Accept; first attack chain |
+| Right mouse button | B | Back; throw (close range) |
+| F | X | Second attack chain |
+| Space | Y | Jump |
+| Q | L | Super, support and secret attacks (L + A / B / X) |
+| E | R | Range and specialty attacks (R + A / X / B) |
+| Tab | Z | Z (in Training it seems to change the Set CPU option) |
+| Enter, Esc | START | Pause menu; confirm on some screens |
+| W A S D | Control stick | Move, menu cursor |
+| Drag with the middle mouse button | C-stick | Camera: pans the Sea Map, moves menu cursors (the fight camera frames both fighters by itself) |
+| I J K L | C-stick | The same as the drag |
+| Mouse wheel | D-pad up / down | Lists and menus, one press per notch |
+| Arrow keys | D-pad | Menus |
+
+The middle mouse button alone presses nothing: the game has no lock-on. Esc is START only while the F10 menu is closed;
+with it open, Esc closes it. F10 opens the settings menu, where Controller lists the same table; while it is open the
+game sees an idle controller. Keys rebound there are kept in `keyboard_bindings.dat` in the user folder; the wheel, the
+drag and Esc are fixed.
+
 ## Building from source
 
 Owning the game is still required even if you compile everything yourself.
