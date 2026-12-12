@@ -6,19 +6,19 @@ cmake_minimum_required(VERSION 3.25)
 # is harmless on non-Apple platforms and remains overridable by a caller.
 if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING
-        "Minimum macOS version supported by One Piece: Recompiled Grand Adventure" FORCE)
+        "Minimum macOS version supported by One Piece: Grand Recompilation" FORCE)
 endif()
 project(opga_recomp)
 
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "^(Clang|AppleClang)$" OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-    message(FATAL_ERROR "One Piece: Recompiled Grand Adventure requires a 64-bit Clang toolchain")
+    message(FATAL_ERROR "One Piece: Grand Recompilation requires a 64-bit Clang toolchain")
 endif()
 
 if(APPLE AND CMAKE_OSX_ARCHITECTURES)
     list(LENGTH CMAKE_OSX_ARCHITECTURES MKW_OSX_ARCHITECTURE_COUNT)
     if(MKW_OSX_ARCHITECTURE_COUNT GREATER 1)
         message(FATAL_ERROR
-            "One Piece: Recompiled Grand Adventure supports one macOS architecture per build directory; "
+            "One Piece: Grand Recompilation supports one macOS architecture per build directory; "
             "configure separate arm64 and x86_64 build directories")
     endif()
     list(GET CMAKE_OSX_ARCHITECTURES 0 _mkw_osx_arch)
@@ -39,7 +39,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(
     set(MKW_PLATFORM_LINUX TRUE)
 else()
     message(FATAL_ERROR
-        "One Piece: Recompiled Grand Adventure supports 64-bit LLVM-MinGW Clang on Windows, native Linux x86_64/aarch64, or Apple Clang on macOS x86_64/arm64")
+        "One Piece: Grand Recompilation supports 64-bit LLVM-MinGW Clang on Windows, native Linux x86_64/aarch64, or Apple Clang on macOS x86_64/arm64")
 endif()
 
 if(MKW_PLATFORM_WINDOWS)
@@ -49,10 +49,10 @@ if(MKW_PLATFORM_WINDOWS)
 endif()
 
 if(NOT CMAKE_BUILD_TYPE STREQUAL "Release")
-    message(FATAL_ERROR "One Piece: Recompiled Grand Adventure only supports Release builds")
+    message(FATAL_ERROR "One Piece: Grand Recompilation only supports Release builds")
 endif()
 
-option(MKW_BUILD_PRODUCTS "Build translated One Piece: Recompiled Grand Adventure product targets" ON)
+option(MKW_BUILD_PRODUCTS "Build translated One Piece: Grand Recompilation product targets" ON)
 option(MKW_BUILD_PSQ_TESTS "Build focused PSQ ISA tests" OFF)
 option(MKW_BUILD_AURORA_TESTS "Build integrated Aurora regression tests" OFF)
 set(MKW_X86_CPU_PROFILE "v3" CACHE STRING
@@ -63,7 +63,7 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|X86_64)$" AND
     message(FATAL_ERROR "MKW_X86_CPU_PROFILE must be v2 or v3 (got '${MKW_X86_CPU_PROFILE}')")
 endif()
 
-set(MKW_SETUP_VERSION "" CACHE STRING "One Piece: Recompiled Grand Adventure version recorded in the runtime log")
+set(MKW_SETUP_VERSION "" CACHE STRING "One Piece: Grand Recompilation version recorded in the runtime log")
 
 option(MKW_PLATFORM_TESTS_ONLY "Build host-platform tests without graphics dependencies or game assets" OFF)
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/HostLibraries.cmake")

@@ -1,4 +1,4 @@
-# Public One Piece: Recompiled Grand Adventure product graph.
+# Public One Piece: Grand Recompilation product graph.
 #
 # The translator owns the translated build graph. Mario Kart's profile-neutral
 # functions are compiled once into opga_base_shared; only callers whose direct

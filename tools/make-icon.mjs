@@ -1,4 +1,4 @@
-// Builds the product icon of One Piece: Recompiled Grand Adventure from the user's own disc dump.
+// Builds the product icon of One Piece: Grand Recompilation from the user's own disc dump.
 //   node tools/make-icon.mjs [--dvd <extracted disc root>] [--out <dir>]
 // Source: files/opening.bnr, the GameCube disc banner (BNR1: 0x20-byte header, then the 96x32 RGB5A3 image in
 // 4x4 tiles at 0x20; vault entities/disc-layout). A GameCube disc has no save icon (the memory-card icon is

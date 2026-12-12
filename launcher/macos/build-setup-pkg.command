@@ -11,7 +11,7 @@ usage() {
     cat <<'EOF'
 Usage: build-setup-pkg.command --nodtool-arm64 PATH --nodtool-x86_64 PATH --translator-arm64 PATH --translator-x86_64 PATH --setup-arm64 PATH --setup-x86_64 PATH --cmake-root DIR --ninja-arm64 PATH --ninja-x86_64 PATH --output PKG [options]
 
-Creates a game-code-free "One Piece Recompiled Grand Adventure Setup" .pkg. The supplied tools must be
+Creates a game-code-free "One Piece Grand Recompilation Setup" .pkg. The supplied tools must be
 maintainer-verified, redistributable macOS artifacts for both arm64 and
 x86_64. The setup package selects native tools for its host while the game is
 compiled locally for that host architecture. CMake must be universal2. The
@@ -109,7 +109,7 @@ run_for_arch "$host_arch" '--cmake-root/bin/cmake' "$cmake_root/bin/cmake" --ver
 workspace=$(cd "$workspace" && pwd); output=$(cd "$(dirname "$output")" && pwd)/$(basename "$output")
 stage=$(mktemp -d "${TMPDIR:-/tmp}/opga-recomp-pkg.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
-app="$stage/root/Applications/One Piece Recompiled Grand Adventure Setup.app"
+app="$stage/root/Applications/One Piece Grand Recompilation Setup.app"
 app_resources="$app/Contents/Resources"
 # The bundle: everything the setup runs, packed into app_resources/bundle.tar.xz further down.
 resources="$stage/bundle"
@@ -120,7 +120,7 @@ cat > "$app/Contents/Info.plist" <<EOF
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>OpgaRecompSetup</string>
 <key>CFBundleIdentifier</key><string>io.github.opga-recomp.setup</string>
-<key>CFBundleName</key><string>One Piece Recompiled Grand Adventure Setup</string>
+<key>CFBundleName</key><string>One Piece Grand Recompilation Setup</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$short_version</string>
 <key>CFBundleVersion</key><string>$version</string>

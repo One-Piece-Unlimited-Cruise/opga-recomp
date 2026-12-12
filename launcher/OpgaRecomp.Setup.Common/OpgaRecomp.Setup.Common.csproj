@@ -5,8 +5,8 @@
     <Nullable>enable</Nullable>
     <RootNamespace>OpgaRecomp.Setup.Common</RootNamespace>
     <AssemblyName>OpgaRecomp.Setup.Common</AssemblyName>
-    <Authors>One Piece: Recompiled Grand Adventure contributors</Authors>
-    <Product>One Piece: Recompiled Grand Adventure</Product>
+    <Authors>One Piece: Grand Recompilation contributors</Authors>
+    <Product>One Piece: Grand Recompilation</Product>
     <Description>Shared logic (disc tool, runtime configuration, icon, SYSCONF, progress) used by the Windows and Linux/macOS setup hosts</Description>
     <DebugType>embedded</DebugType>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

@@ -56,7 +56,7 @@ foreach ($package in $packages) {
 }
 
 $license = @"
-Portable build tools bundled by One Piece: Recompiled Grand Adventure
+Portable build tools bundled by One Piece: Grand Recompilation
 
 LLVM-MinGW 20260616 (LLVM/Clang/LLD, mingw-w64, libc++)
   https://github.com/mstorsjo/llvm-mingw

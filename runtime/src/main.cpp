@@ -444,7 +444,7 @@ void InitializeProcessTranscript(int argc, char** argv) {
 
     {
         std::lock_guard<std::mutex> lock(state.fileMutex);
-        state.file << "[runtime] One Piece: Recompiled Grand Adventure "
+        state.file << "[runtime] One Piece: Grand Recompilation "
                    << (setupVersion.empty() ? "version unknown" : setupVersion) << "\n";
         state.file << "[runtime] process transcript started\n";
         state.file << "[runtime] pid=" << pid << "\n";
@@ -795,9 +795,9 @@ void ShowRuntimeFatalPopup(std::string_view category, std::string_view details) 
                 message.append("\n\n[Additional details were written to the crash log.]");
             }
         }
-        message.append("\n\nSee the One Piece: Recompiled Grand Adventure Logs folder for the full diagnostic.");
+        message.append("\n\nSee the One Piece: Grand Recompilation Logs folder for the full diagnostic.");
 #if defined(_WIN32)
-        ::MessageBoxA(nullptr, message.c_str(), "One Piece: Recompiled Grand Adventure - Fatal Error",
+        ::MessageBoxA(nullptr, message.c_str(), "One Piece: Grand Recompilation - Fatal Error",
                       MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TASKMODAL);
 #else
         // The shipped product is Windows-first. Keep non-Windows builds safe

@@ -1,4 +1,4 @@
-# One Piece: Recompiled Grand Adventure: translator
+# One Piece: Grand Recompilation: translator
 
 Based on the WiiCompiled translator (GPL-3.0); see `UPSTREAM.txt` and the repository [`LICENSE`](../LICENSE).
 

@@ -1,4 +1,4 @@
-// Precompiled header for One Piece: Recompiled Grand Adventure
+// Precompiled header for One Piece: Grand Recompilation
 // This header is precompiled to speed up builds
 // All common headers used by generated functions should be included here
 

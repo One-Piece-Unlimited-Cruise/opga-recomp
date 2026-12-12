@@ -1,4 +1,4 @@
 based on: https://github.com/patchzyy/aurora-wiicompiled @ 5ba1388584fa9dc78f16208c7a9ae10802e14b1c (MIT, fork of encounter/aurora)
 local changes:
 - lib/card/DolphinCardPath.cpp: include <shlobj.h> instead of <shlobj_core.h> under mingw-w64, so aurora::card
-  builds with LLVM-MinGW (One Piece: Recompiled Grand Adventure enables AURORA_ENABLE_CARD for GameCube saves).
+  builds with LLVM-MinGW (One Piece: Grand Recompilation enables AURORA_ENABLE_CARD for GameCube saves).

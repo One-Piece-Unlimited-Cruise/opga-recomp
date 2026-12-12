@@ -1,5 +1,5 @@
 #!/bin/bash
-# Entry point of "One Piece Recompiled Grand Adventure Setup.app" (Contents/MacOS/OpgaRecompSetup
+# Entry point of "One Piece Grand Recompilation Setup.app" (Contents/MacOS/OpgaRecompSetup
 # opens it in Terminal). The app carries the setup as Resources/bundle.tar.xz, the same xz bundle that
 # follows setup-run-header.sh in opga-recomp-setup-macos.run: pkgbuild's own payload compression is
 # much weaker. It is unpacked once per version into the same Application Support folder the .run uses,
@@ -9,7 +9,7 @@ resources=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 version=$(<"$resources/bundle-version")
 [[ -n "$version" && "$version" != */* ]] || { printf 'opga-recomp-setup: the app bundle has no valid version\n' >&2; exit 1; }
 
-setup_root="$HOME/Library/Application Support/One Piece Recompiled Grand Adventure/Setup"
+setup_root="$HOME/Library/Application Support/One Piece Grand Recompilation/Setup"
 bundle="$setup_root/$version"
 if [[ ! -x "$bundle/opga-recomp-setup" || ! -x "$bundle/setup.command" ]]; then
     mkdir -p "$setup_root"

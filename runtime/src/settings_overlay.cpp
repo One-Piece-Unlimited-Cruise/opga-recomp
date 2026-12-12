@@ -726,9 +726,9 @@ void DrawStartupScreen() {
                                         ImGuiWindowFlags_NoNav |
                                         ImGuiWindowFlags_NoSavedSettings |
                                         ImGuiWindowFlags_NoBringToFrontOnFocus;
-    if (ImGui::Begin("One Piece: Recompiled Grand Adventure Startup", nullptr, kFlags)) {
+    if (ImGui::Begin("One Piece: Grand Recompilation Startup", nullptr, kFlags)) {
         ImGui::SetWindowFontScale(1.25f);
-        constexpr const char* kTitle = "One Piece: Recompiled Grand Adventure";
+        constexpr const char* kTitle = "One Piece: Grand Recompilation";
         const ImVec2 titleSize = ImGui::CalcTextSize(kTitle);
         const float titleX = std::max(0.0f, (viewport->Size.x - titleSize.x) * 0.5f);
         const float startY = std::max(0.0f, (viewport->Size.y - titleSize.y) * 0.5f);
@@ -823,7 +823,7 @@ void DrawTopBar() {
     ImGui::End();
     if (!ImGui::BeginMainMenuBar()) return;
 
-    ImGui::TextUnformatted("One Piece: Recompiled Grand Adventure");
+    ImGui::TextUnformatted("One Piece: Grand Recompilation");
     ImGui::Separator();
     const auto resolutionIt = std::find_if(kResolutions.begin(), kResolutions.end(), [](const ResolutionItem& item) {
         return std::fabs(item.scale - g_resolutionScale) < 0.001f;

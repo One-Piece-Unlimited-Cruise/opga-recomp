@@ -173,7 +173,7 @@ jobs:
           # must then run from there, through its symlinks, and compile and link a C++ program.
           export XDG_DATA_HOME="$RUNNER_TEMP/appimage-data"
           "$appimage" check-products
-          cache="$XDG_DATA_HOME/One Piece Recompiled Grand Adventure/workspace"
+          cache="$XDG_DATA_HOME/One Piece Grand Recompilation/workspace"
           ls -la "$cache" "$cache/toolchain/bin" "$cache/tools"
           for tool in toolchain/bin/clang toolchain/bin/clang++ toolchain/bin/ld.lld toolchain/bin/llvm-ar \
               toolchain/bin/cmake toolchain/bin/ninja tools/translator-cli tools/nodtool; do
@@ -382,7 +382,7 @@ jobs:
           expected=$(sed -nE 's/.*<Version>([^<]+)<\/Version>.*/\1/p' launcher/Directory.Build.props | head -n 1)
           expanded="$RUNNER_TEMP/opga-recomp-setup-expanded"
           pkgutil --expand-full launcher/dist/opga-recomp-setup.pkg "$expanded"
-          app_resources="$expanded/Payload/Applications/One Piece Recompiled Grand Adventure Setup.app/Contents/Resources"
+          app_resources="$expanded/Payload/Applications/One Piece Grand Recompilation Setup.app/Contents/Resources"
           # The app carries the setup as one xz bundle; check what is inside it, not only the pkg's file list.
           if { pkgutil --payload-files launcher/dist/opga-recomp-setup.pkg; /usr/bin/tar -tJf "$app_resources/bundle.tar.xz"; } | \
             grep -E '/(Assets|GameAssets|DATA|generated|native-build)(/|$)|/(main\.dol|opga-recomp)$|/workspace/.*\.(dol|rel|iso|gcm|gcz|ciso|wbfs|wia|rvz|nkit|wad|aar|thp|tpl|brsar|brstm|dsy)$'; then
@@ -392,7 +392,7 @@ jobs:
           test "$(cat "$app_resources/bundle-version")" = "$expected"
           # The app's entry point unpacks the bundle once into Application Support, then runs setup.command.
           HOME="$RUNNER_TEMP/pkg-home" bash "$app_resources/app-launch.command" --help
-          resources="$RUNNER_TEMP/pkg-home/Library/Application Support/One Piece Recompiled Grand Adventure/Setup/$expected"
+          resources="$RUNNER_TEMP/pkg-home/Library/Application Support/One Piece Grand Recompilation/Setup/$expected"
           for arch in arm64 x86_64; do
             for tool in nodtool Translator.Cli ninja; do
               lipo "$resources/tools/$arch/$tool" -verify_arch "$arch"
@@ -413,7 +413,7 @@ jobs:
             test "$setup_version" = "$expected"
           done
           HOME="$RUNNER_TEMP/run-home" "$run" check-products
-          unpacked="$RUNNER_TEMP/run-home/Library/Application Support/One Piece Recompiled Grand Adventure/Setup/$version"
+          unpacked="$RUNNER_TEMP/run-home/Library/Application Support/One Piece Grand Recompilation/Setup/$version"
           for arch in arm64 x86_64; do
             lipo "$unpacked/tools/$arch/opga-recomp-setup" -verify_arch "$arch"
           done

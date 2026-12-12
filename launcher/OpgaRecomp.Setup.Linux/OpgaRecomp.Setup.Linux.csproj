@@ -6,9 +6,9 @@
     <Nullable>enable</Nullable>
     <AssemblyName>opga-recomp-setup</AssemblyName>
     <RootNamespace>OpgaRecomp.Setup.Linux</RootNamespace>
-    <Authors>One Piece: Recompiled Grand Adventure contributors</Authors>
-    <Product>One Piece: Recompiled Grand Adventure</Product>
-    <Description>Command-line installer and launcher for One Piece: Recompiled Grand Adventure on Linux and macOS</Description>
+    <Authors>One Piece: Grand Recompilation contributors</Authors>
+    <Product>One Piece: Grand Recompilation</Product>
+    <Description>Command-line installer and launcher for One Piece: Grand Recompilation on Linux and macOS</Description>
     <DebugType>embedded</DebugType>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <InvariantGlobalization>true</InvariantGlobalization>

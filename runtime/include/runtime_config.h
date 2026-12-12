@@ -109,7 +109,7 @@ inline std::filesystem::path PathFromUtf8(std::string_view text) {
 
 inline constexpr const char* kConfigFileName = "Config.toml";
 // The per-user folder of this game: Config.toml, the managed NAND (nand_path.h), Logs and Cache all live in it.
-inline constexpr const char* kApplicationDirectoryName = "One Piece Recompiled Grand Adventure";
+inline constexpr const char* kApplicationDirectoryName = "One Piece Grand Recompilation";
 
 // Portable layout. A directory holding kPortableMarkerFileName is a portable root; every piece of
 // runtime user state (Config.toml, NAND, Cache, Logs) lives in <root>/UserData instead of
@@ -280,7 +280,7 @@ inline void EnsureConfigFile() {
     }
 
     std::ostringstream output;
-    output << "# One Piece: Recompiled Grand Adventure user configuration\n"
+    output << "# One Piece: Grand Recompilation user configuration\n"
               "# Set paths.dvd_root to an extracted One Piece Grand Adventure DATA directory.\n\n"
               "[video]\n"
               "widescreen = true\n"

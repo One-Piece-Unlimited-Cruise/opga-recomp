@@ -10,8 +10,8 @@
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
     <VersionPrefix>0.5.0</VersionPrefix>
-    <Company>One Piece: Recompiled Grand Adventure</Company>
-    <Product>One Piece: Recompiled Grand Adventure Translator</Product>
+    <Company>One Piece: Grand Recompilation</Company>
+    <Product>One Piece: Grand Recompilation Translator</Product>
   </PropertyGroup>
 
   <!-- Released as a Native AOT executable (dotnet publish -r <rid>); plain builds stay JIT.

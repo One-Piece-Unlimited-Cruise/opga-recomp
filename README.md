@@ -1,4 +1,4 @@
-# One Piece: Recompiled Grand Adventure
+# One Piece: Grand Recompilation
 
 <p align="center">
   <img alt="Windows 10 / 11, x64" src="https://img.shields.io/badge/Windows-10%20%2F%2011%20%C2%B7%20x64-0078D4">
@@ -22,7 +22,7 @@ There is no emulator in the loop, no interpreter, no JIT and no PowerPC code at 
 ## State
 
 > [!WARNING]
-> Version 0.1.0, a scaffold. The code base is the One Piece: Recompiled Adventure (Wii, Unlimited Adventure) 1.0.0
+> Version 0.9.0, a scaffold. The code base is the One Piece: Recompiled Adventure (Wii, Unlimited Adventure) 1.0.0
 > tree, renamed for this game, with its game-specific modules removed. OPGA is a **GameCube** game, so the Wii parts
 > of the runtime (IOS, NAND, the virtual Wii Remote, MEM2) still have to be replaced with their GameCube counterparts
 > (DVD on the disc root, CARD memory-card saves, the GameCube controller through PAD, ARAM). Nothing boots yet.
@@ -132,7 +132,7 @@ Bundled third-party components and their licenses are listed in [`THIRD-PARTY-NO
 
 ## License
 
-One Piece: Recompiled Grand Adventure is free software: you can redistribute it and/or modify it under the terms
+One Piece: Grand Recompilation is free software: you can redistribute it and/or modify it under the terms
 of the [GNU General Public License, version 3](LICENSE) as published by the Free Software Foundation.
 
 It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of

@@ -1,4 +1,4 @@
-# Contributing to One Piece: Recompiled Grand Adventure
+# Contributing to One Piece: Grand Recompilation
 
 Thanks for wanting to help. A few ground rules.
 

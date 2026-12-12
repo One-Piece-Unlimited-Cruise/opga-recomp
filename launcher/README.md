@@ -5,7 +5,7 @@
 > Wii disc (extracted to `assets/DATA`), a Wii `SYSCONF` and a NAND. One Piece Grand Adventure is a GameCube game (no
 > partitions, memory-card saves); STATUS.md (M10) tracks the change.
 
-The setup program for **One Piece: Recompiled Grand Adventure**. A player runs one file; it checks their own
+The setup program for **One Piece: Grand Recompilation**. A player runs one file; it checks their own
 One Piece Grand Adventure disc image (NTSC-U `GOQEAF`), extracts it, translates and compiles the game on
 their machine with a bundled toolchain, installs it, and from then on launches it.
 
@@ -20,7 +20,7 @@ installs one product, and it has a guided mode of its own.
 
 **Windows.** Download `opga-recomp-setup.exe` and double-click it. It asks for the disc image (file dialog; ISO, WBFS,
 RVZ, WIA, GCZ, CISO, GCM), copies the Wii `SYSCONF` from the Dolphin user folder if there is one (optional), confirms the install
-folder (`%LOCALAPPDATA%\Programs\One Piece Recompiled Grand Adventure`), installs, and offers to start the game.
+folder (`%LOCALAPPDATA%\Programs\One Piece Grand Recompilation`), installs, and offers to start the game.
 It adds a desktop and Start menu shortcut and an Apps & features entry. Running the shortcut, or the installed
 `opga-recomp-setup.exe`, starts the game (its console window stays open while the game runs; closing it ends the
 game); if the installation needs a rebuild it says why and rebuilds first.
@@ -32,7 +32,7 @@ Running a newer downloaded setup updates the installation (the disc image is ask
 The game reads the Wii system settings (`SYSCONF`, NAND `/shared2/sys/SYSCONF`) during boot. It also starts without
 one, so this is optional: setup copies yours once into the NAND the runtime uses (from `--sysconf`, or found in a
 Dolphin user folder) and never overwrites it afterwards. That NAND is in the game's own folder, beside Config.toml
-(`%LOCALAPPDATA%\One Piece Recompiled Grand Adventure\NAND`).
+(`%LOCALAPPDATA%\One Piece Grand Recompilation\NAND`).
 
 ## Command line (Windows)
 
@@ -101,7 +101,7 @@ decodes xz on its own (`XzDecoderStream.cs`), so players need nothing installed,
 finished exe and comparing it with the staged payload byte for byte (`--verify-payload`). Linux: `bash launcher/build-appimage.sh` (also needs `clang` and `zlib1g-dev` for Native AOT).
 The AppImage holds only the setup binary and `payload.tar.xz` (toolchain, precompiled package, translator, nodtool,
 workspace sources as one xz stream); AppRun unpacks it once per version with `opga-recomp-setup unpack-payload`
-into `~/.local/share/One Piece Recompiled Grand Adventure/workspace`.
+into `~/.local/share/One Piece Grand Recompilation/workspace`.
 macOS: `launcher/macos/build-setup-pkg.command` (see the script header for the inputs). The setup is packed once as
 an xz tar: the `.run` is `setup-run-header.sh` followed by it, and the `.pkg`'s app carries it as
 `Resources/bundle.tar.xz`, which `app-launch.command` unpacks on first start into the same

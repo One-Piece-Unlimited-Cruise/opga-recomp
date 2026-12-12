@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Entry point bundled in "One Piece Recompiled Grand Adventure Setup.app". The package contains
+# Entry point bundled in "One Piece Grand Recompilation Setup.app". The package contains
 # source and tools only; a user's own verified disc is extracted into Application Support.
 set -euo pipefail
 
 resources=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 workspace_source="$resources/workspace"
 cmake_bin="$resources/tools/cmake/bin/cmake"
-app_name="One Piece Recompiled Grand Adventure"
+app_name="One Piece Grand Recompilation"
 # The runtime's own per-user directory (kApplicationDirectoryName): Config.toml, Logs and the NAND live here.
 support_root="$HOME/Library/Application Support/$app_name"
 workspace="$support_root/BuildWorkspace"
 products="$support_root/Products"
 
-fail() { printf 'One Piece: Recompiled Grand Adventure Setup: %s\n' "$*" >&2; exit 1; }
+fail() { printf 'One Piece: Grand Recompilation Setup: %s\n' "$*" >&2; exit 1; }
 notice() {
     /usr/bin/osascript - "$1" >/dev/null <<'APPLESCRIPT'
 on run argv
@@ -25,7 +25,7 @@ usage() {
 Usage: setup.command --game IMAGE [--sysconf FILE] [--install-location {user|applications}]
 
 Without arguments this script opens file pickers. It is normally launched by
-"One Piece Recompiled Grand Adventure Setup.app", not run directly.
+"One Piece Grand Recompilation Setup.app", not run directly.
 EOF
 }
 
@@ -59,7 +59,7 @@ if [[ "$host_arch" == x86_64 ]]; then
 Missing on this machine: $missing_features
 
 x86-64-v2 covers Intel Core processors from Nehalem (2008) onward and AMD processors from Jaguar (2013) onward."
-            printf 'One Piece: Recompiled Grand Adventure Setup: %s\n' "$message" >&2
+            printf 'One Piece: Grand Recompilation Setup: %s\n' "$message" >&2
             notice "$message"
             exit 1
         fi

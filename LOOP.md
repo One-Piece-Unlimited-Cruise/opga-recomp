@@ -1,4 +1,4 @@
-# One Piece: Recompiled Grand Adventure: one loop iteration
+# One Piece: Grand Recompilation: one loop iteration
 
 The recompilation is driven by repeated iterations of this protocol, by the main session (`/loop` with this
 file as the prompt, or a Ralph loop) and by `opga-recomp` worker agents for scoped sub-tasks. Each iteration
@@ -16,7 +16,7 @@ STATUS.md lists what is ported.
 In a Claude Code session in this repo (Ghidra running with project `opga`):
 
 ```text
-/loop Run one iteration of programs/Recomp/LOOP.md for One Piece: Recompiled Grand Adventure.
+/loop Run one iteration of programs/Recomp/LOOP.md for One Piece: Grand Recompilation.
 ```
 
 `/loop` without an interval lets each iteration pace the next one. A Ralph loop (`/ralph-loop`) with the same

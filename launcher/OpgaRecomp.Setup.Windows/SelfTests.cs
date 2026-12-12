@@ -1969,7 +1969,7 @@ internal static class SelfTests
     /// <summary>The names the runtime hard-codes (runtime/include/runtime_config.h) and the setup must agree on.</summary>
     private static void TestProductNames()
     {
-        if (ProductNames.FileSystemName != "One Piece Recompiled Grand Adventure")
+        if (ProductNames.FileSystemName != "One Piece Grand Recompilation")
             throw new Exception("The file-system name differs from the runtime's kApplicationDirectoryName.");
         if (!RuntimeConfiguration.ApplicationDataConfigPath.EndsWith(
                 Path.Combine(ProductNames.FileSystemName, RuntimeConfiguration.ConfigFileName), StringComparison.Ordinal))

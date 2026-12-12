@@ -6,8 +6,8 @@
     <Nullable>enable</Nullable>
     <RootNamespace>OpgaRecomp.Setup.Common.Cli</RootNamespace>
     <AssemblyName>OpgaRecomp.Setup.Common.Cli</AssemblyName>
-    <Authors>One Piece: Recompiled Grand Adventure contributors</Authors>
-    <Product>One Piece: Recompiled Grand Adventure</Product>
+    <Authors>One Piece: Grand Recompilation contributors</Authors>
+    <Product>One Piece: Grand Recompilation</Product>
     <Description>Packaging-time helper: resolves (downloading if needed) the nodtool binary bundled by build-appimage.sh and Build-Installer.ps1</Description>
     <DebugType>embedded</DebugType>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

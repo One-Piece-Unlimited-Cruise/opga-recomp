@@ -29,7 +29,7 @@ if ($running) { Write-Error "$exeName is already running (pid $($running.Id -joi
 
 $userData = Join-Path $native 'UserData'
 New-Item -ItemType Directory -Force $userData, (Join-Path $userData 'nand') | Out-Null
-Set-Content -Encoding ascii (Join-Path $native 'portable.txt') 'One Piece: Recompiled Grand Adventure portable root (tools/run.ps1)'
+Set-Content -Encoding ascii (Join-Path $native 'portable.txt') 'One Piece: Grand Recompilation portable root (tools/run.ps1)'
 # OPGA's SC library runs translated and reads /shared2/sys/SYSCONF during OSInit (SCInit 802bca5c). Boot also works
 # without it (SCCheckStatus is HLE'd; checked 2026-11-23). Seed it from OPGA_SYSCONF or the local
 # Dolphin NAND until the runtime can

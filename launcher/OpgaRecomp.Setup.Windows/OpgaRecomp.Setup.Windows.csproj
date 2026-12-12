@@ -7,9 +7,9 @@
     <AssemblyName>opga-recomp-setup</AssemblyName>
     <RootNamespace>OpgaRecomp.Setup.Windows</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Authors>One Piece: Recompiled Grand Adventure contributors</Authors>
-    <Product>One Piece: Recompiled Grand Adventure</Product>
-    <Description>Setup and launcher for One Piece: Recompiled Grand Adventure</Description>
+    <Authors>One Piece: Grand Recompilation contributors</Authors>
+    <Product>One Piece: Grand Recompilation</Product>
+    <Description>Setup and launcher for One Piece: Grand Recompilation</Description>
     <DebugType>embedded</DebugType>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>

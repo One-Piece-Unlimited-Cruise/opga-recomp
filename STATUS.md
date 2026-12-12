@@ -1,9 +1,9 @@
-# One Piece: Recompiled Grand Adventure: status
+# One Piece: Grand Recompilation: status
 
 The hand-off between sessions. Read this first; update it last. One iteration of the loop is described in
 [LOOP.md](LOOP.md). Measured numbers live in the metrics block below (rewritten by `node programs/Recomp/tools/status.mjs`).
 
-**Baseline (2026-12-12, version 0.1.0, scaffold).** The recompilation targets One Piece Grand Adventure (GameCube
+**Baseline (2026-12-12, version 0.9.0, scaffold).** The recompilation targets One Piece Grand Adventure (GameCube
 NTSC-U `GOQEAF`, project `projects/opga/`). The code base is a copy of the tracked tree of *One Piece: Recompiled
 Adventure* 1.0.0 (Unlimited Adventure, Wii `RIPEAF`, repository `opua-recomp`), which began as the Unlimited Cruise 2
 and Unlimited Cruise 1 recompilations, which began as WiiCompiled (Mario Kart Wii). All of those are **Wii** games;
@@ -13,7 +13,7 @@ Done in the scaffold:
 
 - **Identity.** Names, ids, the launcher (`OpgaRecomp.Setup.*`), the CMake target (`opga_recomp` → `opga-recomp.exe`),
   environment variables (`OPGA_*`), the log tag (`[opga]`), `.recomp.json` (system GameCube, serial `GOQEAF`) and the
-  version (`launcher/Directory.Build.props`, 0.1.0). Region facts in `runtime/include/guest_abi/guest_region.h`: game
+  version (`launcher/Directory.Build.props`, 0.9.0). Region facts in `runtime/include/guest_abi/guest_region.h`: game
   code `GOQE`, NTSC; MEM1 arena lo `0x8040E4A0` is derived from the stack top and **not confirmed**.
 - **Project inputs** `projects/opga/`: `recomp.yml` (DOL SHA-256, 24 MiB MEM1, r13 `0x803FFDA0`, r2 `0x80400FC0`, entry
   `0x80003154`), `ghidra_functions.txt` (9,209 functions, headless export of Ghidra project `opga`), `dsy_matches.txt`

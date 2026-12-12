@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-One Piece: Recompiled Grand Adventure (based on WiiCompiled) is licensed under the GNU General Public License v3.0
+One Piece: Grand Recompilation (based on WiiCompiled) is licensed under the GNU General Public License v3.0
 (see [`LICENSE`](LICENSE)). It incorporates, links against, or redistributes the third-party
 components listed below. Each remains under its own license and copyright.
 

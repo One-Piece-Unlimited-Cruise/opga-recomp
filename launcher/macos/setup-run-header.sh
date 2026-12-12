@@ -7,7 +7,7 @@ set -euo pipefail
 version='@VERSION@'
 if [[ $# -eq 1 && $1 == --version ]]; then printf '%s\n' "$version"; exit 0; fi
 
-setup_root="$HOME/Library/Application Support/One Piece Recompiled Grand Adventure/Setup"
+setup_root="$HOME/Library/Application Support/One Piece Grand Recompilation/Setup"
 bundle="$setup_root/$version"
 if [[ ! -x "$bundle/opga-recomp-setup" ]]; then
     mkdir -p "$setup_root"

@@ -7,8 +7,8 @@ namespace OpgaRecomp.Setup.Common;
 /// </summary>
 public static class ProductNames
 {
-    public const string DisplayName = "One Piece: Recompiled Grand Adventure";
-    public const string FileSystemName = "One Piece Recompiled Grand Adventure";
+    public const string DisplayName = "One Piece: Grand Recompilation";
+    public const string FileSystemName = "One Piece Grand Recompilation";
 
     public const string TechnicalId = "opga-recomp";
 
