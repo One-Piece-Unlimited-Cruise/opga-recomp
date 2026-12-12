@@ -2,8 +2,8 @@
 
 // OPGA is a single-region (GameCube NTSC-U, GOQEAF) build: a guest address is the address in main.dol.
 //
-//   MKW_GADDR(8018C91C /*mkw:801A9E84*/)       guest function or data address used by HLE code
-//   MKW_GADDR_CT(8018C91C /*mkw:801A9E84*/)    same; spelled separately where a constant expression is needed
+//   MKW_GADDR(GGGGGGGG /*mkw:MMMMMMMM*/)       guest function or data address used by HLE code (G = GOQEAF, M = MKWii)
+//   MKW_GADDR_CT(GGGGGGGG /*mkw:MMMMMMMM*/)    same; spelled separately where a constant expression is needed
 //
 // The /*mkw:...*/ comment records the upstream address tools/rebind-runtime.mjs mapped it from.
 

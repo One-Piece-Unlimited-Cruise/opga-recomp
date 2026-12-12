@@ -47,7 +47,7 @@ extern "C" uint32_t SCCheckStatus_HLE()
     return 0;
 }
 
-PPC_NATIVE_OVERRIDE(8030A78C /*mkw:801B0220*/, SCCheckStatus_HLE, uint32_t, (), ());
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 801B0220, SCCheckStatus_HLE, uint32_t, (), ());
 
 // 0x801B1BE4 -> SCGetAspectRatio()
 // Returns: 0 = 4:3, 1 = 16:9
@@ -56,7 +56,7 @@ extern "C" uint32_t SCGetAspectRatio_HLE()
     return RuntimeConfigFile::WidescreenEnabled(true) ? 1u : 0u;
 }
 
-PPC_NATIVE_OVERRIDE(8030C050 /*mkw:801B1BE4*/, SCGetAspectRatio_HLE, uint32_t, (), ());
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 801B1BE4, SCGetAspectRatio_HLE, uint32_t, (), ());
 
 // 0x801B1CAC -> SCGetEuRgb60Mode()
 // Returns: 0 = PAL50, 1 = PAL60/RGB60
@@ -74,11 +74,11 @@ OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 801B1CAC, SCGetEuRgb60Mode_HLE, uint32_t, (), 
 
 extern "C" uint32_t SCGetProductArea_HLE()
 {
-    return LookupProductRegion(MKW_GADDR(803AA110 /*mkw:8029CEB0*/), 5, 13,
+    return LookupProductRegion(OPGA_TODO(MKW_GADDR, 8029CEB0), 5, 13,
                                RuntimeConsoleIdentity::Current().area);
 }
 
-PPC_NATIVE_OVERRIDE(8030C5D4 /*mkw:801B23A0*/, SCGetProductArea_HLE, uint32_t, (), ());
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 801B23A0, SCGetProductArea_HLE, uint32_t, (), ());
 
 extern "C" uint32_t SCGetProductCode_HLE()
 {

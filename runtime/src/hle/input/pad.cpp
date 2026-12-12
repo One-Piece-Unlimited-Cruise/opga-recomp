@@ -29,10 +29,10 @@ extern "C" uint32_t PAD__Reset_HLE(uint32_t mask)
 {
     return PADReset(mask) ? 1u : 0u;
 }
-PPC_NATIVE_OVERRIDE(80309768 /*mkw:801AF0DC*/, PAD__Reset_HLE, uint32_t, (uint32_t mask), (mask));
+PPC_NATIVE_OVERRIDE(80205A08 /*mkw:801AF0DC*/, PAD__Reset_HLE, uint32_t, (uint32_t mask), (mask));
 
 extern "C" uint32_t PAD__Recalibrate_HLE(uint32_t mask)
 {
     return PADRecalibrate(mask) ? 1u : 0u;
 }
-PPC_NATIVE_OVERRIDE(80309870 /*mkw:801AF1E4*/, PAD__Recalibrate_HLE, uint32_t, (uint32_t mask), (mask));
+PPC_NATIVE_OVERRIDE(80205B18 /*mkw:801AF1E4*/, PAD__Recalibrate_HLE, uint32_t, (uint32_t mask), (mask));

@@ -1,0 +1,2 @@
+# Manual rebind overrides for GOQEAF. Read by tools/rebind-runtime.mjs and tools/check-bindings.mjs.
+# MKWADDR<TAB>OPGAADDR|unbound<TAB>note (cite the GOQEAF function and instruction address seen in Ghidra project opga). None yet.

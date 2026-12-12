@@ -239,15 +239,15 @@ extern "C" uint32_t SetInterruptMask_801a66e0(uint32_t mask, uint32_t enable)
     return 0;
 }
 
-PPC_NATIVE_OVERRIDE(801898B0 /*mkw:801A65AC*/, OS__DisableInterrupts_801a65ac, int32_t, (), ());
-PPC_NATIVE_OVERRIDE(801898C4 /*mkw:801A65C0*/, OS__EnableInterrupts_801a65c0, int32_t, (), ());
-PPC_NATIVE_OVERRIDE(801898D8 /*mkw:801A65D4*/, OS__RestoreInterrupts_801a65d4, int32_t, (int32_t level), (level));
-PPC_NATIVE_OVERRIDE(80189920 /*mkw:801A661C*/, OS____InterruptInit_801a661c, uint32_t, (uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6, uint32_t r7, uint32_t r8), (r3, r4, r5, r6, r7, r8));
-PPC_NATIVE_OVERRIDE(801899E4 /*mkw:801A66E0*/, SetInterruptMask_801a66e0, uint32_t, (uint32_t mask, uint32_t enable), (mask, enable));
-PPC_NATIVE_OVERRIDE(80183BC0 /*mkw:801A00E0*/, OS__ExceptionInit_801a00e0, uint32_t, (uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6, uint32_t r7, uint32_t r8, uint32_t r20), (r3, r4, r5, r6, r7, r8, r20));
-PPC_NATIVE_OVERRIDE(801BADA0 /*mkw:80168FA0*/, EXIInit_80168fa0, uint32_t, (), ());
-REGISTER_NATIVE_FUNCTION(0x801898FC /*mkw:801A65F8*/, __OSSetInterruptHandler_801a65f8_hle);
-REGISTER_NATIVE_FUNCTION(0x80189CC0 /*mkw:801A69BC*/, __OSUnmaskInterrupts_801a69bc_hle);
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 801A65AC, OS__DisableInterrupts_801a65ac, int32_t, (), ());
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 801A65C0, OS__EnableInterrupts_801a65c0, int32_t, (), ());
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 801A65D4, OS__RestoreInterrupts_801a65d4, int32_t, (int32_t level), (level));
+PPC_NATIVE_OVERRIDE(801FA2B4 /*mkw:801A661C*/, OS____InterruptInit_801a661c, uint32_t, (uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6, uint32_t r7, uint32_t r8), (r3, r4, r5, r6, r7, r8));
+PPC_NATIVE_OVERRIDE(801FA328 /*mkw:801A66E0*/, SetInterruptMask_801a66e0, uint32_t, (uint32_t mask, uint32_t enable), (mask, enable));
+PPC_NATIVE_OVERRIDE(801F5BB8 /*mkw:801A00E0*/, OS__ExceptionInit_801a00e0, uint32_t, (uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6, uint32_t r7, uint32_t r8, uint32_t r20), (r3, r4, r5, r6, r7, r8, r20));
+PPC_NATIVE_OVERRIDE(8022ECC4 /*mkw:80168FA0*/, EXIInit_80168fa0, uint32_t, (), ());
+OPGA_UNBOUND(REGISTER_NATIVE_FUNCTION, 0x801A65F8, __OSSetInterruptHandler_801a65f8_hle);
+REGISTER_NATIVE_FUNCTION(0x801FA688 /*mkw:801A69BC*/, __OSUnmaskInterrupts_801a69bc_hle);
 
 // OS____MaskInterrupts (0x801a693c): stubbed out because its verification loop reads MMIO
 // registers we don't emulate, which would spin forever.
@@ -278,7 +278,7 @@ extern "C" uint32_t OS____MaskInterrupts_801a693c(uint32_t mask, uint32_t unmask
     return old_mask;
 }
 
-PPC_NATIVE_OVERRIDE(80189C40 /*mkw:801A693C*/, OS____MaskInterrupts_801a693c, uint32_t, (uint32_t mask, uint32_t unmask), (mask, unmask));
+PPC_NATIVE_OVERRIDE(801FA600 /*mkw:801A693C*/, OS____MaskInterrupts_801a693c, uint32_t, (uint32_t mask, uint32_t unmask), (mask, unmask));
 
 // ----------------------------------------------------------------------------
 // EXISelect / EXIDeselect - HLE Stubs (0x801689d0 / 0x80168b00)
@@ -315,8 +315,8 @@ extern "C" uint32_t EXISelect_801689d0(uint32_t channel, uint32_t device, uint32
 EXI_CHANNEL_STUB(EXIDeselect_80168b00, 10, "channel=")
 
 // Register the functions
-PPC_NATIVE_OVERRIDE(801BA7D0 /*mkw:801689D0*/, EXISelect_801689d0, uint32_t, (uint32_t channel, uint32_t device, uint32_t frequency), (channel, device, frequency));
-PPC_NATIVE_OVERRIDE(801BA900 /*mkw:80168B00*/, EXIDeselect_80168b00, uint32_t, (uint32_t channel), (channel));
+PPC_NATIVE_OVERRIDE(8022E6D8 /*mkw:801689D0*/, EXISelect_801689d0, uint32_t, (uint32_t channel, uint32_t device, uint32_t frequency), (channel, device, frequency));
+PPC_NATIVE_OVERRIDE(8022E804 /*mkw:80168B00*/, EXIDeselect_80168b00, uint32_t, (uint32_t channel), (channel));
 
 // ----------------------------------------------------------------------------
 // SetExiInterruptMask (0x80167e78): stubbed no-op, our fake EXI devices need no interrupt masking.
@@ -330,7 +330,7 @@ extern "C" void SetExiInterruptMask_80167e78(uint32_t channel, uint32_t exi_stru
 }
 
 // Register the function
-PPC_NATIVE_OVERRIDE_VOID(801B9C78 /*mkw:80167E78*/, SetExiInterruptMask_80167e78, (uint32_t channel, uint32_t exi_struct_ptr), (channel, exi_struct_ptr));
+PPC_NATIVE_OVERRIDE_VOID(8022DA7C /*mkw:80167E78*/, SetExiInterruptMask_80167e78, (uint32_t channel, uint32_t exi_struct_ptr), (channel, exi_struct_ptr));
 
 // ----------------------------------------------------------------------------
 // EXI Transaction Stubs (Imm, Dma, Sync, Unlock)
@@ -400,9 +400,9 @@ extern "C" uint32_t OSSetPowerCallback_801ab75c(CpuContext* ctx)
 
     // The SDK's default power callback, the registered callback pointer and the
     // "event handler registered" flag.
-    const uint32_t kDefaultCallbackAddr = MKW_GADDR(8018DE94 /*mkw:801ABC0C*/);
-    const uint32_t kCallbackPtrAddr = MKW_GADDR(8044A520 /*mkw:80386948*/);
-    const uint32_t kHandlerActiveAddr = MKW_GADDR(8044A518 /*mkw:80386940*/);
+    const uint32_t kDefaultCallbackAddr = OPGA_TODO(MKW_GADDR, 801ABC0C);
+    const uint32_t kCallbackPtrAddr = OPGA_TODO(MKW_GADDR, 80386948);
+    const uint32_t kHandlerActiveAddr = OPGA_TODO(MKW_GADDR, 80386940);
 
     RT_LOG(RT_TAG_OS) << "OSSetPowerCallback_801ab75c called: newCB=0x"
               << std::hex << newCallback << std::dec << std::endl;
@@ -445,12 +445,12 @@ extern "C" uint32_t OSSetPowerCallback_801ab75c(CpuContext* ctx)
 }
 
 // Register the function
-PPC_NATIVE_OVERRIDE(8018D9A4 /*mkw:801AB75C*/, OSSetPowerCallback_801ab75c, uint32_t, (CpuContext* ctx), (ctx));
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 801AB75C, OSSetPowerCallback_801ab75c, uint32_t, (CpuContext* ctx), (ctx));
 
-PPC_NATIVE_OVERRIDE(801B9D68 /*mkw:80167F68*/, EXIImm_80167f68, uint32_t, (uint32_t channel, uint32_t buffer, uint32_t length, uint32_t type, uint32_t callback), (channel, buffer, length, type, callback));
-PPC_NATIVE_OVERRIDE(801BA088 /*mkw:80168288*/, EXIDma_80168288, uint32_t, (uint32_t channel, uint32_t buffer, uint32_t length, uint32_t type, uint32_t callback), (channel, buffer, length, type, callback));
-PPC_NATIVE_OVERRIDE(801BA180 /*mkw:80168380*/, EXISync_80168380, uint32_t, (uint32_t channel), (channel));
-PPC_NATIVE_OVERRIDE(801BB060 /*mkw:80169260*/, EXIUnlock_80169260, uint32_t, (uint32_t channel), (channel));
+PPC_NATIVE_OVERRIDE(8022DB70 /*mkw:80167F68*/, EXIImm_80167f68, uint32_t, (uint32_t channel, uint32_t buffer, uint32_t length, uint32_t type, uint32_t callback), (channel, buffer, length, type, callback));
+PPC_NATIVE_OVERRIDE(8022DE6C /*mkw:80168288*/, EXIDma_80168288, uint32_t, (uint32_t channel, uint32_t buffer, uint32_t length, uint32_t type, uint32_t callback), (channel, buffer, length, type, callback));
+PPC_NATIVE_OVERRIDE(8022DF58 /*mkw:80168380*/, EXISync_80168380, uint32_t, (uint32_t channel), (channel));
+PPC_NATIVE_OVERRIDE(8022EF8C /*mkw:80169260*/, EXIUnlock_80169260, uint32_t, (uint32_t channel), (channel));
 
 // ----------------------------------------------------------------------------
 // IPC Register Access Stubs (0x80193020 write / 0x80193010 read): Broadway-IOS MMIO,
@@ -480,8 +480,8 @@ extern "C" uint32_t IPCReadReg_80193010(uint32_t index)
 }
 
 // Register the functions
-PPC_NATIVE_OVERRIDE_VOID(801C5EE4 /*mkw:80193020*/, IPCWriteReg_80193020, (uint32_t index, uint32_t value), (index, value));
-PPC_NATIVE_OVERRIDE(801C5ED4 /*mkw:80193010*/, IPCReadReg_80193010, uint32_t, (uint32_t index), (index));
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80193020, IPCWriteReg_80193020, (uint32_t index, uint32_t value), (index, value));
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 80193010, IPCReadReg_80193010, uint32_t, (uint32_t index), (index));
 
 // ----------------------------------------------------------------------------
 // IPCCltInit (0x80193478): hardware parts (interrupt handler, MMIO) are stubbed, but we still
@@ -500,22 +500,22 @@ extern "C" int32_t IPCCltInit_80193478(CpuContext* ctx)
     RT_LOG(RT_TAG_OS) << "IPCCltInit_80193478 called: calling IPCInit for buffer setup" << std::endl;
     
     // Sets 0x803867EC/F0/E8 (IPC buffer lo/hi + init flag) from __OSGetIPCBufferLo/Hi.
-    InvokeIndirectCpu(MKW_GADDR(801C5E88 /*mkw:80192F7C*/), ctx);
+    InvokeIndirectCpu(OPGA_TODO(MKW_GADDR, 80192F7C), ctx);
 
     // OPUA IPCCltInit (801c6348): lo = IPCGetBufferLo(); iosCreateHeap(lo, 0x800) -> heap id at r13-0x76fc
     // (0x80449344, stw at 801c63a8); IPCSetBufferLo(lo + 0x800) (addi at 801c6384, li r4,0x800 at 801c63a0).
     // UC2/MKWii reserved 0x1000 and the HLE never created the heap, which left the IOS heap id at -1.
     constexpr uint32_t kIosHeapSize = 0x800u;
     constexpr uint32_t kIpcHeapIdGlobal = 0x80449344u;  // OPUA r13-0x76fc
-    const uint32_t kIpcBufferLoGlobal = MKW_GADDR(8044A9E4 /*mkw:803867EC*/);
+    const uint32_t kIpcBufferLoGlobal = OPGA_TODO(MKW_GADDR, 803867EC);
     uint32_t bufferLo = Memory::Read32(kIpcBufferLoGlobal);
     uint32_t newBufLo = bufferLo + kIosHeapSize;
     {
         const uint32_t savedR3 = ctx->gpr[3], savedR4 = ctx->gpr[4], savedLr = ctx->lr;
         ctx->gpr[3] = bufferLo;
         ctx->gpr[4] = kIosHeapSize;
-        ctx->lr = MKW_GADDR(801C6348 /*mkw:80193478*/);
-        InvokeIndirectCpu(MKW_GADDR(801C760C /*mkw:801949B8*/), ctx);  // iosCreateHeap
+        ctx->lr = OPGA_TODO(MKW_GADDR, 80193478);
+        InvokeIndirectCpu(OPGA_TODO(MKW_GADDR, 801949B8), ctx);  // iosCreateHeap
         Memory::Write32(kIpcHeapIdGlobal, ctx->gpr[3]);
         ctx->gpr[3] = savedR3; ctx->gpr[4] = savedR4; ctx->lr = savedLr;
     }
@@ -528,4 +528,4 @@ extern "C" int32_t IPCCltInit_80193478(CpuContext* ctx)
     return 0; // Success
 }
 
-PPC_NATIVE_OVERRIDE(801C6348 /*mkw:80193478*/, IPCCltInit_80193478, int32_t, (CpuContext* ctx), (ctx));
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 80193478, IPCCltInit_80193478, int32_t, (CpuContext* ctx), (ctx));

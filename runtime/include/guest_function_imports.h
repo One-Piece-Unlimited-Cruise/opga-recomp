@@ -2,7 +2,7 @@
 
 // Base translations the runtime calls directly, named by PAL identity and resolved through the
 // function registry on first use.
-//   MKW_GUEST_FUNC(801840C8 /*mkw:801A0620*/)(ctx);
+//   MKW_GUEST_FUNC(GGGGGGGG /*mkw:MMMMMMMM*/)(ctx);   (G = GOQEAF, M = MKWii)
 // A native registered with REGISTER_NATIVE_WRAPPER_AS calls through with MKW_GUEST_NEXT instead,
 // so a mod overlay at the same address still runs.
 

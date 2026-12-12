@@ -1541,14 +1541,14 @@ void InitForAXOut(CpuContext* ctx) {
     Memory::Write32(g_axTaskPtr + 0x34u, kAxRequestCallback);
     // __AXOutInitDSP's ucode length and DSP init/resume vectors, then its two flags.
     (void)ctx;
-    Memory::Write32(g_axTaskPtr + 0x10u, Memory::Read16(MKW_GADDR(80449284 /*mkw:80385804*/)));
-    Memory::Write16(g_axTaskPtr + 0x24u, Memory::Read16(MKW_GADDR(80449280 /*mkw:80385800*/)));
-    Memory::Write16(g_axTaskPtr + 0x26u, Memory::Read16(MKW_GADDR(80449282 /*mkw:80385802*/)));
+    Memory::Write32(g_axTaskPtr + 0x10u, Memory::Read16(OPGA_TODO(MKW_GADDR, 80385804)));
+    Memory::Write16(g_axTaskPtr + 0x24u, Memory::Read16(OPGA_TODO(MKW_GADDR, 80385800)));
+    Memory::Write16(g_axTaskPtr + 0x26u, Memory::Read16(OPGA_TODO(MKW_GADDR, 80385802)));
     Instance().ConfigureFromTask(g_axTaskPtr);
     Instance().ResetCancel();
     LinkSingleDspTask(g_axTaskPtr);
-    Memory::Write32(MKW_GADDR(8044A808 /*mkw:80386528*/), 1);
-    Memory::Write32(MKW_GADDR(8044A804 /*mkw:80386524*/), 0);
+    Memory::Write32(OPGA_TODO(MKW_GADDR, 80386528), 1);
+    Memory::Write32(OPGA_TODO(MKW_GADDR, 80386524), 0);
 }
 
 void Stop() {

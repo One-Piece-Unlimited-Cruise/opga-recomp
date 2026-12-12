@@ -53,7 +53,7 @@ extern "C" void PPCHalt_8012E5A4()
     std::exit(EXIT_FAILURE);
 }
 
-PPC_NATIVE_OVERRIDE_VOID(80182B14 /*mkw:8012E5A4*/, PPCHalt_8012E5A4, (), ());
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8012E5A4, PPCHalt_8012E5A4, (), ());
 
 // 0x801A2660 -> OS::Panic
 extern "C" void OS__Panic_801A2660_Cpu(CpuContext* ctx)
@@ -116,7 +116,7 @@ extern "C" void OS__Panic_801A2660_Cpu(CpuContext* ctx)
     std::exit(EXIT_FAILURE);
 }
 
-PPC_NATIVE_OVERRIDE_VOID(80186044 /*mkw:801A2660*/, OS__Panic_801A2660_Cpu, (CpuContext* ctx), (ctx));
+PPC_NATIVE_OVERRIDE_VOID(801F7A90 /*mkw:801A2660*/, OS__Panic_801A2660_Cpu, (CpuContext* ctx), (ctx));
 
 // 0x801A8A80 -> OSResetSystem
 extern "C" uint32_t OSResetSystem()
@@ -133,7 +133,7 @@ extern "C" uint32_t OSResetSystem()
     return 0; // unreachable, but keeps the signature consistent with callers
 }
 
-PPC_NATIVE_OVERRIDE(8018B478 /*mkw:801A8A80*/, OSResetSystem, uint32_t, (), ());
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 801A8A80, OSResetSystem, uint32_t, (), ());
 
 // 0x801AE58C -> exit(int status)
 extern "C" uint32_t Exit_801AE58C(int status)
@@ -153,4 +153,4 @@ extern "C" uint32_t Exit_801AE58C(int status)
     return static_cast<uint32_t>(status);
 }
 
-PPC_NATIVE_OVERRIDE(8018F1D8 /*mkw:801AE58C*/, Exit_801AE58C, uint32_t, (int status), (status));
+PPC_NATIVE_OVERRIDE(8021EB88 /*mkw:801AE58C*/, Exit_801AE58C, uint32_t, (int status), (status));

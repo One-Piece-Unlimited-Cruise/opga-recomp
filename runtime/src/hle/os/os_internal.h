@@ -24,7 +24,7 @@ extern std::atomic<bool> g_interrupts_enabled;
 // observable state, not just bookkeeping.
 extern std::atomic<uint32_t> g_interrupt_mask;
 
-const uint32_t kInterruptHandlerTablePtrAddr = MKW_GADDR(8044A4D0 /*mkw:803868F8*/);
+const uint32_t kInterruptHandlerTablePtrAddr = OPGA_TODO(MKW_GADDR, 803868F8);
 constexpr uint32_t kInterruptHandlerTableAddr = 0x80003040u;
 constexpr size_t kInterruptHandlerTableBytes = 0x80u;
 constexpr uint32_t kInterruptMaskLoAddr = 0x800000c4u;
@@ -36,17 +36,17 @@ constexpr uint32_t kThreadListHeadAddr = 0x800000dcu;    // First thread in thre
 constexpr uint32_t kThreadListTailAddr = 0x800000e0u;    // Last added thread (tail of thread list)
 constexpr uint32_t kOSRunningContextAddr = 0x800000e4u;  // Currently running thread context
 
-const uint32_t kDefaultThreadContextAddr = MKW_GADDR(803C4798 /*mkw:80347498*/);
-const uint32_t kIdleThreadContextAddr = MKW_GADDR(803C4BB0 /*mkw:803478B0*/);
-const uint32_t kThreadQueueArrayAddr = MKW_GADDR(803C4AB0 /*mkw:803477B0*/);
+const uint32_t kDefaultThreadContextAddr = OPGA_TODO(MKW_GADDR, 80347498);
+const uint32_t kIdleThreadContextAddr = OPGA_TODO(MKW_GADDR, 803478B0);
+const uint32_t kThreadQueueArrayAddr = OPGA_TODO(MKW_GADDR, 803477B0);
 constexpr size_t kThreadQueueArrayBytes = 0x100u;
-const uint32_t kSwitchThreadCallbackPtrAddr = MKW_GADDR(804491D0 /*mkw:80385AE0*/);
-const uint32_t kSchedulerReschedCounterAddr = MKW_GADDR(8044A4F4 /*mkw:8038691C*/);
-const uint32_t kSchedulerPendingFlagAddr = MKW_GADDR(8044A4F8 /*mkw:80386920*/);
+const uint32_t kSwitchThreadCallbackPtrAddr = OPGA_TODO(MKW_GADDR, 80385AE0);
+const uint32_t kSchedulerReschedCounterAddr = OPGA_TODO(MKW_GADDR, 8038691C);
+const uint32_t kSchedulerPendingFlagAddr = OPGA_TODO(MKW_GADDR, 80386920);
 // RVL OS uses this as the OSDisableScheduler/OSEnableScheduler nesting count.
 // SelectThread exits early while the count is non-zero.
-const uint32_t kSchedulerIdleFlagAddr = MKW_GADDR(8044A4F0 /*mkw:80386918*/);
-const uint32_t kAlarmQueueAddr = MKW_GADDR(8044A470 /*mkw:803868A0*/);
+const uint32_t kSchedulerIdleFlagAddr = OPGA_TODO(MKW_GADDR, 80386918);
+const uint32_t kAlarmQueueAddr = OPGA_TODO(MKW_GADDR, 803868A0);
 
 constexpr uint32_t kThreadStateOffset = 0x2C8u;
 constexpr uint32_t kThreadAttrOffset = 0x2CAu;

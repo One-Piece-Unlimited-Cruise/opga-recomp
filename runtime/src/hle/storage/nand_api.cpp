@@ -83,16 +83,16 @@ extern "C" int32_t NANDInit_HLE(void) {
     ISFS_OpenLib_Initialize(&GetPersistentCpuContext());
 
     // OPUA s_homeDir 0x8042D120 (MKWii 0x80346D20, from ESP_GetDataDir output)
-    WriteGuestNandPath(MKW_GADDR(8042D120 /*mkw:80346D20*/), CurrentNandDataDir());
+    WriteGuestNandPath(OPGA_TODO(MKW_GADDR, 80346D20), CurrentNandDataDir());
     // OPUA NANDInit (8030e704) also copies the home dir into s_currentDir 0x803AA1E0 (at 8030e848; UC2 802c9320 / 0x805C4A60).
     WriteGuestNandPath(kOpgaNandCurrentDirAddress, CurrentNandDataDir());
 
     // Mark NAND as initialized (OPUA library state 0x8044B250 = 2; MKWii 0x80386848)
-    Memory::Write32(MKW_GADDR(8044B250 /*mkw:80386848*/), 2);
+    Memory::Write32(OPGA_TODO(MKW_GADDR, 80386848), 2);
 
     return NAND_RESULT_OK;
 }
-PPC_NATIVE_OVERRIDE(8030E704 /*mkw:8019E18C*/, NANDInit_HLE, int32_t, (void), ());
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 8019E18C, NANDInit_HLE, int32_t, (void), ());
 
 extern "C" int32_t NANDGetCurrentDir_HLE(uint32_t outPathPtr) {
     // Answer with the guest's real working directory (UC2: SaveNandWorker::EnsureDataDir 80245d2c compares it
@@ -101,7 +101,7 @@ extern "C" int32_t NANDGetCurrentDir_HLE(uint32_t outPathPtr) {
     WriteGuestNandPath(outPathPtr, CurrentNandWorkingDir());
     return NAND_RESULT_OK;
 }
-PPC_NATIVE_OVERRIDE(8030EFEC /*mkw:8019E390*/, NANDGetCurrentDir_HLE, int32_t, (uint32_t outPathPtr), (outPathPtr));
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 8019E390, NANDGetCurrentDir_HLE, int32_t, (uint32_t outPathPtr), (outPathPtr));
 
 extern "C" int32_t NANDCheck_HLE(uint32_t blockSize, uint32_t blockCount, uint32_t outResults) {
     const int32_t result = NandCheckContract::WriteHealthyResult(
@@ -206,7 +206,7 @@ extern "C" int32_t NANDOpen_HLE(uint32_t pathPtr, uint32_t fileInfoPtr, uint32_t
     Memory::Write8(fileInfoPtr + 0x8a, NAND_OPEN_FLAG_OPEN);
     return NAND_RESULT_OK;
 }
-PPC_NATIVE_OVERRIDE(8030D4C8 /*mkw:8019C800*/, NANDOpen_HLE, int32_t, (uint32_t pathPtr, uint32_t fileInfoPtr, uint32_t mode), (pathPtr, fileInfoPtr, mode));
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 8019C800, NANDOpen_HLE, int32_t, (uint32_t pathPtr, uint32_t fileInfoPtr, uint32_t mode), (pathPtr, fileInfoPtr, mode));
 
 extern "C" int32_t NANDClose_HLE(uint32_t fileInfoPtr) {
     if (!fileInfoPtr) {
@@ -238,7 +238,7 @@ extern "C" int32_t NANDClose_HLE(uint32_t fileInfoPtr) {
     Memory::Write8(fileInfoPtr + 0x8a, NAND_OPEN_FLAG_CLOSED); // Mark as closed
     return NAND_RESULT_OK;
 }
-PPC_NATIVE_OVERRIDE(8030D748 /*mkw:8019CA80*/, NANDClose_HLE, int32_t, (uint32_t fileInfoPtr), (fileInfoPtr));
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 8019CA80, NANDClose_HLE, int32_t, (uint32_t fileInfoPtr), (fileInfoPtr));
 
 extern "C" int32_t NANDRead_HLE(uint32_t fileInfoPtr, uint32_t bufferPtr, uint32_t length) {
     if (!fileInfoPtr) {
@@ -263,7 +263,7 @@ extern "C" int32_t NANDRead_HLE(uint32_t fileInfoPtr, uint32_t bufferPtr, uint32
     size_t bytesRead = std::fread(buffer, 1, length, handle->file);
     return static_cast<int32_t>(bytesRead);
 }
-PPC_NATIVE_OVERRIDE(8030CAB8 /*mkw:8019B7A4*/, NANDRead_HLE, int32_t, (uint32_t fileInfoPtr, uint32_t bufferPtr, uint32_t length), (fileInfoPtr, bufferPtr, length));
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 8019B7A4, NANDRead_HLE, int32_t, (uint32_t fileInfoPtr, uint32_t bufferPtr, uint32_t length), (fileInfoPtr, bufferPtr, length));
 
 extern "C" int32_t NANDWrite_HLE(uint32_t fileInfoPtr, uint32_t bufferPtr, uint32_t length) {
     if (!fileInfoPtr) {
@@ -288,7 +288,7 @@ extern "C" int32_t NANDWrite_HLE(uint32_t fileInfoPtr, uint32_t bufferPtr, uint3
     std::fflush(handle->file);
     return static_cast<int32_t>(bytesWritten);
 }
-PPC_NATIVE_OVERRIDE(8030CB98 /*mkw:8019B884*/, NANDWrite_HLE, int32_t, (uint32_t fileInfoPtr, uint32_t bufferPtr, uint32_t length), (fileInfoPtr, bufferPtr, length));
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 8019B884, NANDWrite_HLE, int32_t, (uint32_t fileInfoPtr, uint32_t bufferPtr, uint32_t length), (fileInfoPtr, bufferPtr, length));
 
 extern "C" int32_t NANDSeek_HLE(uint32_t fileInfoPtr, int32_t offset, int32_t whence) {
     if (!fileInfoPtr) {
@@ -306,7 +306,7 @@ extern "C" int32_t NANDSeek_HLE(uint32_t fileInfoPtr, int32_t offset, int32_t wh
 
     return static_cast<int32_t>(std::ftell(handle->file));
 }
-PPC_NATIVE_OVERRIDE(8030CC78 /*mkw:8019B964*/, NANDSeek_HLE, int32_t, (uint32_t fileInfoPtr, int32_t offset, int32_t whence), (fileInfoPtr, offset, whence));
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 8019B964, NANDSeek_HLE, int32_t, (uint32_t fileInfoPtr, int32_t offset, int32_t whence), (fileInfoPtr, offset, whence));
 
 extern "C" int32_t NANDGetLength_HLE(uint32_t fileInfoPtr, uint32_t outLengthPtr) {
     if (!fileInfoPtr || !outLengthPtr) {
@@ -322,7 +322,7 @@ extern "C" int32_t NANDGetLength_HLE(uint32_t fileInfoPtr, uint32_t outLengthPtr
     Memory::Write32(outLengthPtr, static_cast<uint32_t>(extent.size));
     return NAND_RESULT_OK;
 }
-PPC_NATIVE_OVERRIDE(8030CF6C /*mkw:8019BF4C*/, NANDGetLength_HLE, int32_t, (uint32_t fileInfoPtr, uint32_t outLengthPtr), (fileInfoPtr, outLengthPtr));
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 8019BF4C, NANDGetLength_HLE, int32_t, (uint32_t fileInfoPtr, uint32_t outLengthPtr), (fileInfoPtr, outLengthPtr));
 
 extern "C" int32_t NANDCreate_HLE(uint32_t pathPtr, uint32_t perm, uint32_t attr) {
     const char* path = pathPtr ? (const char*)Memory::GetPointer(pathPtr) : nullptr;
@@ -367,7 +367,7 @@ extern "C" int32_t NANDDelete_HLE(uint32_t pathPtr) {
     
     return NAND_RESULT_UNKNOWN;
 }
-PPC_NATIVE_OVERRIDE(8030C870 /*mkw:8019B59C*/, NANDDelete_HLE, int32_t, (uint32_t pathPtr), (pathPtr));
+OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 8019B59C, NANDDelete_HLE, int32_t, (uint32_t pathPtr), (pathPtr));
 
 extern "C" int32_t NANDCreateDir_HLE(uint32_t pathPtr, uint32_t perm, uint32_t attr) {
     const char* path = pathPtr ? (const char*)Memory::GetPointer(pathPtr) : nullptr;
