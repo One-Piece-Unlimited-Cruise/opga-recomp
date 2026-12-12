@@ -770,7 +770,7 @@ extern "C" const char* DVDResolveHostPathForTest(const char* dvdPath)
 
 static void InitDvdWaitingQueues()
 {
-    const uint32_t kQueueBase = OPGA_TODO(MKW_GADDR, 80343230);
+    const uint32_t kQueueBase = MKW_GADDR(803658F8 /*mkw:80343230*/);
     for (uint32_t i = 0; i < 4; ++i) {
         const uint32_t queue = kQueueBase + (i * 8);
         Memory::Write32(queue + 0, queue);
@@ -784,12 +784,12 @@ static void CompleteDvdCancelState()
 
     // These are the SDK DVD globals used by DVDCancelAll/__DVDPrepareReset.
     // The actual drive work is HLE'd, so complete pending cancel/reset waits.
-    Memory::Write32(OPGA_TODO(MKW_GADDR, 80386664), 0); // Canceling
-    Memory::Write32(OPGA_TODO(MKW_GADDR, 80386668), 0); // ResumeFromHere
-    Memory::Write32(OPGA_TODO(MKW_GADDR, 80386670), 0); // PausingFlag
-    // OPUA: DVDCancelAll (and its CancelAllSyncComplete flag, MKWii 0x8038667C) is not linked in OPUA.
-    Memory::Write32(OPGA_TODO(MKW_GADDR, 803866A8), 1); // PrepareReset complete
-    Memory::Write32(OPGA_TODO(MKW_GADDR, 803866F0), 0); // executing command block
+    Memory::Write32(MKW_GADDR(803F8940 /*mkw:80386664*/), 0); // Canceling
+    Memory::Write32(MKW_GADDR(803F8950 /*mkw:80386668*/), 0); // ResumeFromHere
+    Memory::Write32(MKW_GADDR(803F8938 /*mkw:80386670*/), 0); // PausingFlag
+    // The Wii SDK's PrepareReset-complete flag (MKWii 0x803866A8) and CancelAllSyncComplete (0x8038667C) have no
+    // GameCube counterpart in GOQEAF; nothing to complete there.
+    Memory::Write32(MKW_GADDR(803F8928 /*mkw:803866F0*/), 0); // executing command block
 }
 
 // 0x8015EA1C -> DVDInit
@@ -804,28 +804,22 @@ extern "C" void DVDInit_8015EA1C()
     initializing = true;
 
 
-    // 1. Initialize Global Flags (Emulate OS state)
-    // These addresses are standard OS globals for DVD context
-    Memory::Write8(OPGA_TODO(MKW_GADDR, 80386724), 1);   // Contexts initialized
-    Memory::Write8(OPGA_TODO(MKW_GADDR, 80386725), 1);   // LowInit called
-    Memory::Write32(OPGA_TODO(MKW_GADDR, 80386720), 0);  // Current context index
-    Memory::Write8(OPGA_TODO(MKW_GADDR, 803866A0), 1);   // DVDInit called flag
+    // 1. The SDK state GOQEAF's own DVDInit (801FFC68) sets up, minus the drive: DVDInitialized (r13-0x7430,
+    //    stw at 801ffc94), bootInfo / IDShouldBe = 0x80000000 (r13-0x7470 / r13-0x7474, 801ffcac / 801ffcc0),
+    //    r13-0x7434 = 0 (801ffcb8) and the empty __DVDThreadQueue at r13-0x7480 (OSInitThreadQueue, 801ffcd4).
+    //    The DI interrupt handler and the DI status / cover registers (801ffcc4-801ffce4) belong to the drive,
+    //    which the host files replace. The Wii SDK's DVDLow command contexts (MKWii 0x80386720-0x80386725,
+    //    0x803434E0) do not exist on a GameCube.
+    Memory::Write32(MKW_GADDR(803F8970 /*mkw:803866A0*/), 1);   // DVDInitialized
+    Memory::Write32(0x803F8930u, 0x80000000u);  // bootInfo   (r13-0x7470)
+    Memory::Write32(0x803F892Cu, 0x80000000u);  // IDShouldBe (r13-0x7474)
+    Memory::Write32(0x803F896Cu, 0);            // r13-0x7434
+    Memory::Write32(0x803F8920u, 0);            // __DVDThreadQueue.head (r13-0x7480)
+    Memory::Write32(0x803F8924u, 0);            // __DVDThreadQueue.tail
     CompleteDvdCancelState();
 
-    // 2. Initialize DVD Context structures (prevent crashes in callbacks)
-    const uint32_t kContextBase = OPGA_TODO(MKW_GADDR, 803434E0);
-    constexpr uint32_t kMagicValue = 0xFEEBDAED;
-    for (int i = 0; i < 4; i++) {
-        uint32_t ctx = kContextBase + i * 0x20;
-        Memory::Write32(ctx + 0x0C, kMagicValue);
-        Memory::Write32(ctx + 0x10, i);
-    }
-
-    // 3. Set Low Memory Globals (The "Magic" Identification)
-    uint32_t diskHeader = 0x80000000;
-    Memory::Write32(diskHeader + 0x00, CurrentDiscGameCode());
-    Memory::Write16(diskHeader + 0x04, 0x4146);     // OPUA: 'AF' (Maker, boot.bin GOQEAF)
-    Memory::Write8(diskHeader + 0x06, 0x01);        // Disk #1
+    // 2. The disc header at 0x80000000 is the boot block system_bridge.cpp seeds (GameCube: disc 0); DVDInit does
+    //    not write it.
     // 4. Scan Files
     const fs::path& rootPath = GetDvdRoot();
     
@@ -851,7 +845,7 @@ extern "C" void DVDInit_8015EA1C()
     BuildAndPublishRuntimeFst();
 
     // Initialize the translated DVD filesystem so it can use the published FST.
-    const uint32_t kDvdFsInitAddress = OPGA_TODO(MKW_GADDR, 8015DF1C);
+    const uint32_t kDvdFsInitAddress = MKW_GADDR(801FF0D0 /*mkw:8015DF1C*/);
     if (TranslatedFunctionRegistry::FindByAddressPtr(kDvdFsInitAddress)) {
         InvokeIndirectCpu(kDvdFsInitAddress, &GetPersistentCpuContext());
     }
@@ -859,7 +853,7 @@ extern "C" void DVDInit_8015EA1C()
     g_dvdInitialized = true;
     initializing = false;
 }
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8015EA1C, DVDInit_8015EA1C, (), ());
+PPC_NATIVE_OVERRIDE_VOID(801FFC68 /*mkw:8015EA1C*/, DVDInit_8015EA1C, (), ());
 
 // FST-only DVD functions run translated so mods can override them safely.
 

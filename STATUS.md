@@ -46,7 +46,7 @@ its `/*mkw:…*/` origin. None of them is evidence for OPGA.
 | M0 | Scaffold: identity, manifest, function map, aurora for GameCube | done (2026-12-12) |
 | M1 | `rebind`: runtime SDK bindings re-pointed at GOQEAF, `check-bindings.mjs` clean | first pass done (2026-12-12): 103/103 bindings ok; 107 TODO addresses and 251 unbound registrations open |
 | M2 | Translate + compile + link with the GameCube aurora set | done (2026-12-12): `opga-recomp.exe` links and starts |
-| M3 | Wii-only runtime layers replaced (memory map, boot globals, DVD, IOS / NAND / SC / ES / WPAD / BT / WC24 off) | memory map, boot globals and time base done (2026-12-12); DVD, IOS / NAND / SC / WPAD / BT / WC24 open |
+| M3 | Wii-only runtime layers replaced (memory map, boot globals, DVD, IOS / NAND / SC / ES / WPAD / BT / WC24 off) | memory map, boot globals, time base and disc init done (2026-12-12); IOS / NAND / SC / WPAD / BT / WC24 open |
 | M4 | Boot to `main` (OSInit, `[opga] milestone main`) | open |
 | M5 | First GX frame, VI | open |
 | M6 | GameCube controller through PAD (aurora::pad), keyboard / mouse mapping | open |
@@ -122,19 +122,39 @@ the DOL sections at the GOQEAF addresses and starts translated `__start`. OS ini
 `__OSInterruptInit` (801FA2B4) and `__OSInitAudioSystem` (801F67C0) HLEs, called from OSInit (801F56D8), which still
 read MKWii globals: poison accesses at `0xF03868F8` (`kInterruptHandlerTablePtrAddr`, `os_internal.h`) and
 `0xF0386608`..`0xF0386624` (`kDspInitializedAddr` and neighbours, `ax_internal.h`), logged and survived. The run then
-stops on "MMIO read blocked (non-GPU)" at `0xCC003024`: GOQEAF's `DVDLowReset` (801FEF68, called by the `DVDReset`-
-shaped 80201CB0) resets the drive through the PI / DI registers, a GameCube path the Wii runtime never needed.
+stopped on "MMIO read blocked (non-GPU)" at `0xCC003024`. Correction (later the same day): that read is
+`OSGetResetCode` (801FB2E0, called by OSInit at 801F5A44: `lis 0xCC00` / `addi 0x3000` / `lwz 0x24`), not
+`DVDLowReset` as first recorded; the first search only matched a `lwz rX,0x3024(rY)` form.
+
+**Disc init for GameCube (2026-12-12).**
+- Named in `sdk_names.tsv` (evidence in each row): `OSGetResetCode` 801FB2E0, `DVDInit` 801FFC68, `__DVDFSInit`
+  801FF0D0, `__DVDClearWaitingQueue` 80202550. The rebind binds the runtime's `OSGetResetCode` (cold boot) and
+  `DVDInit` HLEs by name; `check-bindings.mjs` 105/105.
+- `rebind_overrides.tsv` maps the DVD globals of the HLE: `__DVDWaitingQueue` 0x803658F8, DVDInitialized 0x803F8970
+  (r13-0x7430), Canceling 0x803F8940, ResumeFromHere 0x803F8950, PausingFlag 0x803F8938, executing 0x803F8928.
+- The `DVDInit` HLE now does what GOQEAF's own does minus the drive (bootInfo / IDShouldBe, r13-0x7434,
+  `__DVDThreadQueue`); the Wii-only DVDLow contexts, the PrepareReset flag and the disc-1 header write are gone.
+  `dvd.cpp` has no `OPGA_TODO` left.
+- New MMIO device `hle/storage/gc_di_regs.cpp` (`hle/gc_di_regs.h`): the GameCube DI registers 0xCC006000-0xCC00603F
+  for a drive that is always ready, lid closed, no interrupt pending; only the DISR / DICVR mask bits latch; DICR
+  TSTART is logged and never stays set. Hooked into the 32-bit MMIO read / write slow paths next to the Hollywood GPIO.
+  Test: `opga_memory_access_tests gc-di`.
+- Run: `OSGetResetCode` returns 0, `DVDInit` indexes 11 disc files and publishes 14 FST entries (295 bytes) at
+  0x817F0000, OSInit's `DVDInquiryAsync` goes through GOQEAF's `stateReady` and the DI device without stopping.
 
 ## Current blocker
 
-`DVDLowReset` (801FEF68) / `DVDReset` (80201CB0) touch the DI (`0xCC006000`, `0xCC006004`) and PI reset
-(`0xCC003024`) registers; the runtime blocks non-GPU MMIO. They need a DVD HLE (a no-op reset that reports success to
-the DVD state the game keeps at `r13-0x74C8`..`r13-0x74D0`), as part of the GameCube DVD layer.
+`GXInit` (80210A14, called from the game's graphics setup 802BC2C4) runs translated and writes the command
+processor (16-bit write to 0xCC000002 blocked). The runtime's `GXInit` HLE (`hle/gx/gx_init.cpp`, MKWii `GX::Init`)
+cannot simply be bound: it writes the RVL `__GXData` layout (+0x5F8..+0x5FA, +0x5E4, +0x5E8) while GOQEAF's GXInit
+writes +0x5A8..+0x5AA, +0x594, +0x598, and it uses about 15 MKWii GX FIFO / thread globals (`OPGA_TODO`). This is the
+start of the GX port (M5).
 
 ## Next steps
 
-1. DVD layer for GameCube: HLE `DVDLowReset` / `DVDReset` (no MMIO), check `DVDLowRead` / `DVDLowSeek` / `DVDLowInquiry`
-   / `DVDLowReadDiskID` (bound by name) against GOQEAF's DI-register versions, and serve `data/extract` (`sys/`, `files/`).
+1. GX port, starting with `GXInit` 80210A14: map GOQEAF's `__GXData` (pointer at r2-0x3928) and the GX FIFO / thread
+   globals the `gx_init.cpp` HLE uses (FIFO object 0x80365D60, `GXInitFifoBase` 80211A80, `__GXInitGX` 80211014), adapt
+   the HLE to the GameCube layout, then name `GXInit` in `sdk_names.tsv` so the rebind binds it.
 2. Rebind the OS / AX globals the bound HLEs still use as `OPGA_TODO` (`kInterruptHandlerTablePtrAddr` in
    `os_internal.h`, `kDspInitializedAddr` and neighbours in `ax_internal.h`): find GOQEAF's addresses in
    `__OSInterruptInit` 801FA2B4 and `__OSInitAudioSystem` 801F67C0, add `rebind_overrides.tsv` rows.
@@ -159,17 +179,17 @@ None.
 <!-- metrics:begin (tools/status.mjs) -->
 ```json
 {
-  "measured": "2026-12-12T12:25:53.242Z",
+  "measured": "2026-12-12T12:39:08.677Z",
   "mapStarts": 10963,
-  "mapNamed": 553,
+  "mapNamed": 557,
   "mapSdkNamed": 506,
-  "rebindMappedDistinct": 109,
-  "rebindUnbound": 251,
-  "rebindTodoDistinct": 107,
+  "rebindMappedDistinct": 118,
+  "rebindUnbound": 249,
+  "rebindTodoDistinct": 95,
   "translatedFunctions": 11061,
   "translateOk": true,
   "compileErrors": 0,
-  "compileLastLine": "[22/23] Linking CXX executable opga-recomp.exe",
+  "compileLastLine": "[7/10] Linking CXX executable opga-recomp.exe",
   "executables": [
     "opga-recomp.exe"
   ],

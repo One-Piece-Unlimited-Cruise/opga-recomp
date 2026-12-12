@@ -6,3 +6,7 @@
 801fc9ec	__OSReschedule	if *(r13-0x74FC) (RunQueueHint) != 0: SelectThread(0) (801fc7c4); between SelectThread and OSCreateThread as in OSThread.o
 801fca1c	OSCreateThread	priority 0..31 check, state +0x2c8 = 1 (READY), stack top & ~7, OSInitContext 801f75e0 (thread, func, stack-8), LR +0x84 = OSExitThread 801fcc04, r3 +0xc = param, 0xDEADBABE stack-end guard, links the active-thread list 0x800000DC / 0x800000E0
 801fcc04	OSExitThread	OSClearContext(__OSCurrentThread 0x800000E4); detached: unlink from 0x800000DC/E0, state 0; else state 8 (MORIBUND), val +0x2d8; OSWakeupThread(+0x2e8 join queue) 801fd388; __OSReschedule via SelectThread(0)
+801fb2e0	OSGetResetCode	if *(0x803649F0) != 0 returns 0x80000000 | *(0x803649F4), else (PI 0xCC003024 & ~7) >> 3 (lis 0xCC00 / addi 0x3000 / lwz 0x24 at 801fb300-801fb308); called by OSInit 801f56d8 at 801f5a44
+801ffc68	DVDInit	guarded by r13-0x7430; OSRegisterVersion, __DVDFSInit 801ff0d0, __DVDClearWaitingQueue 80202550, __DVDInitWA 801fe254; __OSSetInterruptHandler(0x15, __DVDInterruptHandler 801fe294); OSInitThreadQueue(r13-0x7480); DI 0xCC006000 = 0x2A; boot magic checks 0xE5207C22 / 0x0D15EA5E; called by OSInit at 801f5b58
+801ff0d0	__DVDFSInit	BootInfo 0x80000000 -> r13-0x7498, FstStart = *(0x80000038) -> r13-0x7494, MaxEntryNum = FstStart+8 -> r13-0x748C, FstStringStart = FstStart + n*0xC -> r13-0x7490; first call of DVDInit
+80202550	__DVDClearWaitingQueue	four empty OSThreadQueue-style lists {self, self} at 0x803658F8, +8, +0x10, +0x18; called by DVDInit at 801ffc9c

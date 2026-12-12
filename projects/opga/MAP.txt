@@ -7011,7 +7011,7 @@
 801fb030 0x801fb030
 801fb098 __OSDoHotReset
 801fb0e0 0x801fb0e0
-801fb2e0 0x801fb2e0
+801fb2e0 OSGetResetCode
 801fb318 __OSResetSWInterruptHandler
 801fb40c OSGetResetButtonState
 801fb6a4 WriteSramCallback
@@ -7098,7 +7098,7 @@
 801ff038 0x801ff038
 801ff054 __DVDLowSetWAType
 801ff098 0x801ff098
-801ff0d0 0x801ff0d0
+801ff0d0 __DVDFSInit
 801ff108 DVDConvertPathToEntrynum
 801ff3fc 0x801ff3fc
 801ff4c4 0x801ff4c4
@@ -7114,7 +7114,7 @@
 801ffbf0 0x801ffbf0
 801ffbf8 0x801ffbf8
 801ffc64 0x801ffc64
-801ffc68 0x801ffc68
+801ffc68 DVDInit
 801ffd40 stateReadingFST
 801ffdd4 0x801ffdd4
 801ffe54 0x801ffe54
@@ -7166,7 +7166,7 @@
 8020239c 0x8020239c
 802023fc __DVDPrepareResetAsync
 80202518 0x80202518
-80202550 0x80202550
+80202550 __DVDClearWaitingQueue
 80202588 __DVDPushWaitingQueue
 802025f0 __DVDPopWaitingQueue
 80202690 __DVDCheckWaitingQueue

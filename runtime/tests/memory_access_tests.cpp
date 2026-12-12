@@ -1,5 +1,6 @@
 #include "memory.h"
 #include "guest_flat_memory.h"
+#include "hle/gc_di_regs.h"
 #include "hle/hollywood_gpio.h"
 #include "isa/ppc_isa_float.h"
 #include "isa/ppc_isa_fpenv.h"
@@ -11,7 +12,8 @@
 #include <stdexcept>
 #include <string_view>
 
-// Link with memory.cpp and the platform's real guest_flat_memory implementation.
+// Link with memory.cpp, the GameCube DI register device (hle/storage/gc_di_regs.cpp) and the platform's real
+// guest_flat_memory implementation.
 
 void SystemBridge::DumpCpuState(const CpuContext*) {}
 void ShowRuntimeFatalPopup(std::string_view, std::string_view) noexcept { std::abort(); }
@@ -294,13 +296,35 @@ void TestSingleLoads() {
 }
 } // namespace
 
+// GameCube DI registers answer through the 32-bit MMIO slow path: DVDInit / the DVD state machine's
+// `__DIRegs[1] = __DIRegs[1]` must not fault, only interrupt-mask bits latch in DISR / DICVR, the lid reads closed,
+// plain registers read back, and other MMIO stays blocked.
+void TestGameCubeDiRegisters() {
+    Memory::Write32(0xCC006000u, 0xFFFFFFFFu);  // DISR: every bit
+    Require(Memory::Read32(0xCC006000u) == 0x2Au, "DISR kept a non-mask bit");
+    Memory::Write32(0xCC006004u, Memory::Read32(0xCC006004u));  // the SDK's cover-interrupt clear
+    Memory::Write32(0xCC006004u, 0x7u);
+    Require(Memory::Read32(0xCC006004u) == 0x2u, "DICVR reported an open lid or a pending interrupt");
+    Memory::Write32(0xCC006024u, 0x12345678u);  // DICFG reads back
+    Require(Memory::Read32(0xCC006024u) == 0x12345678u, "DICFG did not read back");
+    Memory::Write32(0xCC00601Cu, 0x1u);         // TSTART never stays set
+    Require((Memory::Read32(0xCC00601Cu) & 1u) == 0, "DICR TSTART stayed set");
+    bool blocked = false;
+    try {
+        (void)Memory::Read32(0xCC003024u);  // PI reset register: not part of this device
+    } catch (const Memory::AccessViolation&) {
+        blocked = true;
+    }
+    Require(blocked, "an MMIO read outside the DI registers was answered");
+}
+
 int main(int argc, char** argv) {
     try {
         Memory::Init(TestConfig());
         const std::string_view selection = argc > 1 ? argv[1] : "all";
         Require(selection == "all" || selection == "ranges" || selection == "single-loads" ||
-                    selection == "deferred-endpoint",
-                "expected all, ranges, single-loads or deferred-endpoint");
+                    selection == "deferred-endpoint" || selection == "gc-di",
+                "expected all, ranges, single-loads, deferred-endpoint or gc-di");
         if (selection == "all" || selection == "ranges") {
             TestRanges();
             TestWritableRanges();
@@ -309,6 +333,7 @@ int main(int argc, char** argv) {
         }
         if (selection == "all" || selection == "deferred-endpoint") TestDeferredEndpoint();
         if (selection == "all" || selection == "single-loads") TestSingleLoads();
+        if (selection == "all" || selection == "gc-di") TestGameCubeDiRegisters();
         Memory::Reset();
         return 0;
     } catch (const std::exception& error) {

@@ -74,6 +74,7 @@ endif()
 add_executable(opga_memory_access_tests
     "${MKW_TEST_RUNTIME_DIR}/tests/memory_access_tests.cpp"
     "${MKW_TEST_RUNTIME_DIR}/src/memory.cpp"
+    "${MKW_TEST_RUNTIME_DIR}/src/hle/storage/gc_di_regs.cpp"
     "${MKW_MEMORY_TEST_MAPPING_SOURCE}")
 target_include_directories(opga_memory_access_tests PRIVATE "${MKW_TEST_RUNTIME_DIR}/include")
 target_compile_features(opga_memory_access_tests PRIVATE cxx_std_20)

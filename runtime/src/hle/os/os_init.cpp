@@ -146,7 +146,7 @@ extern "C" uint32_t OSGetResetCode_801a8a50()
 }
 
 // Register the function
-OPGA_UNBOUND(PPC_NATIVE_OVERRIDE, 801A8A50, OSGetResetCode_801a8a50, uint32_t, (), ());
+PPC_NATIVE_OVERRIDE(801FB2E0 /*mkw:801A8A50*/, OSGetResetCode_801a8a50, uint32_t, (), ());
 
 // __OSInitSTM (0x801AB848): real version opens /dev/stm/* handles. We stub it by writing
 // fake handles and the success flag into the SDA (r13) block so OSResetSystem's checks pass.

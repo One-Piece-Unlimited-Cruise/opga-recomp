@@ -3,3 +3,9 @@
 801AADE0	unbound	__OSTimeToSystemTime is not in GOQEAF: only __OSGetSystemTime 801fd620 reads the system-time base 0x800030D8 (sole xref 801fd64c), and OSTime.o has no function between __OSGetSystemTime and GetDates 801fd684. Its only runtime use is the OSSetPeriodicAlarm HLE, which is unbound too.
 801A08E0	unbound	OSSetPeriodicAlarm is not in GOQEAF (dead-stripped): OSSetAlarm 801f62d0 is followed directly by OSCancelAlarm 801f6338 (handler == 0 check, unlink, decrementer re-arm).
 801ABC0C	unbound	__OSDefaultPowerCallback belongs to the RVL power-button API; GOQEAF has no PowerCallback function in MAP.txt, dsy_matches.txt or the Ghidra function list, and its only runtime use is the OSSetPowerCallback HLE, which is unbound.
+80343230	803658F8	__DVDWaitingQueue[4]: __DVDClearWaitingQueue 80202550 builds four {self, self} lists from lis 0x8036 / addi 0x58F8 (80202550-80202554)
+803866A0	803F8970	DVDInitialized = r13-0x7430: DVDInit 801ffc68 tests it at 801ffc7c and sets it at 801ffc94
+80386664	803F8940	Canceling = r13-0x7460: stateReady 80200c24 cancels the executing block with -1 when it is set
+80386668	803F8950	ResumeFromHere = r13-0x7450: stateReady 80200c24 switches on it and clears it (stw 0 at the end of that branch)
+80386670	803F8938	PausingFlag = r13-0x7468: stateReady 80200c24 sets it to 1 when PauseFlag (r13-0x746C) is set, together with executing = 0
+803866F0	803F8928	executing = r13-0x7478: stateReady 80200c24 stores the popped command block / &DummyCommandBlock 0x803658A0 there
