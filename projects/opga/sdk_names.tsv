@@ -18,3 +18,8 @@
 8020446c	VIConfigurePan	stores HorVer PanSizeX / PanSizeY / DispSizeY at +0x10A / +0x10C / +0xF6 (802044b0-80204500) through the same base
 80204a18	VIGetRetraceCount	lwz r3,-0x740C(r13); blr (the count __VIRetraceHandler increments)
 80204ac4	VIGetNextField	reads HorVer 0x80365A78 +0xA and the timing pointer r13-0x73C8 with the current display position (80204a20), returns 0 or 1
+802073a4	ARRegisterDMACallback	swaps r13-0x7338 (the callback __ARHandler 802075e8 calls) inside OSDisableInterrupts / OSRestoreInterrupts and returns the old one; ARQInit 80209054 passes __ARQInterruptServiceRoutine 80208f88
+802073e8	ARGetDMAStatus	returns *(u16*)0xCC00500A & 0x200 (lhz at 80207400, rlwinm at 80207404)
+802075d8	ARGetBaseAddress	li r3,0x4000; blr
+802075e0	ARGetSize	lwz r3,-0x7334(r13); blr (__AR_Size, written by __ARChecksize 80207690)
+80208f84	__ARQCallbackHack	blr only; the no-op ARQ callback

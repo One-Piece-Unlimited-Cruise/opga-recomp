@@ -11,18 +11,18 @@
   ],
   "starts": 10963,
   "thunkRunSeeds": 258,
-  "named": 564,
+  "named": 569,
   "bySrc": {
     "pattern": 36,
     "fixed": 4,
-    "manual": 19,
+    "manual": 24,
     "dsy": 505
   },
   "sdkNamed": 505,
   "sdkAmbiguousNames": 21,
   "notStarts": 11,
   "dataPointerSeeds": 1284,
-  "codeConstantSeeds": 191,
+  "codeConstantSeeds": 190,
   "families": {
     "_save_fpr_": "8021e200",
     "_rest_fpr_": "8021e24c"

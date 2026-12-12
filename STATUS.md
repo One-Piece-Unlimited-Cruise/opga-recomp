@@ -169,30 +169,45 @@ stopped on "MMIO read blocked (non-GPU)" at `0xCC003024`. Correction (later the 
 - Run: past `VIWaitForRetrace` (no more scheduler poison); the remaining poison reads are the AX globals in
   `__OSInitAudioSystem` (0x80386608..0x80386624). It stops after 2 s in `ARInit`.
 
+### ARAM (AR / ARQ)
+
+- `runtime/src/hle/opga/ar.cpp` replaces `ARInit` 80207514, `ARStartDMA` 80207424, `ARGetDMAStatus` 802073E8 and
+  `ARQPostRequest` 802090C4. ARAM is aurora's host buffer (`ARGetStorageAddress`, 16 MiB from
+  `AuroraConfig.mem2Size`). `ARInit` sets the game's own AR globals (r13-0x731C init flag, -0x7338 callback, -0x7328
+  stack pointer 0x4000, -0x7324 free blocks, -0x7320 block table, -0x7334 size, and the OS ARAM size 0x800000D0) without the interrupt handler or the
+  `__ARChecksize` probe. `ARStartDMA` copies at once and then calls the registered DMA callback; `ARQPostRequest` fills
+  the request as GOQEAF does (no priority; a null callback becomes `__ARQCallbackHack`), copies the whole transfer at
+  once and calls the request's callback. `ARQInit`, `ARAlloc`, `ARFree`,
+  `ARGetSize` and `ARGetBaseAddress` run translated (globals only). Transfers are logged (`ARAM: ...`, first eight, then
+  every 256th, with running totals).
+- `sdk_names.tsv`: `ARRegisterDMACallback` 802073A4, `ARGetDMAStatus` 802073E8, `ARGetBaseAddress` 802075D8,
+  `ARGetSize` 802075E0, `__ARQCallbackHack` 80208F84. check-bindings 115/115.
+- Run: the log shows `ARAM: 16 MiB at host ...`, and the boot passes `ARInit`. No ARAM transfer has run yet: the boot
+  stops first (see below).
+
 ## Current blocker
 
-`ARInit` (80207514), called by the game's system init 80259D28 (caller frame 8025A010), reads the ARAM register
-0xCC00501A ("MMIO read blocked (non-GPU)"). ARAM needs its layer: bind the runtime's AR / ARQ HLEs or route
-`ARInit` / `ARAlloc` / `ARStartDMA` / `ARQInit` / `ARQPostRequest` (80207514, 80207424, 80209054, 802090C4) to aurora's
-GameCube AR / ARQ (aurora::os, 16 MiB set in AuroraConfig.mem2Size).
+After `ARInit`, the game's system init (`8024B984`) calls the sound driver's init `8024DA3C`, which stops after 2 s on
+an MMIO read of 0xCC005036 (lr 8024DAD4; "MMIO read blocked (non-GPU)"). 0xCC005030-0xCC005036 are the audio DMA
+registers, not ARAM: the read is in `80206BA4` (sets bit 0x8000 of 0xCC005036, likely `AIStartDMA`), called by
+`8024F338`; `AIInitDMA` 80206B1C (called from `8024F26C`) reads 0xCC005030 / 0x5032 / 0x5036. The audio layer comes next.
 
 ## Next steps
 
-1. ARAM: HLE `ARInit` 80207514, `ARStartDMA` 80207424, `ARQInit` 80209054, `ARQPostRequest` 802090C4 (and `ARAlloc` /
-   `ARGetSize` once found) onto aurora's AR / ARQ, so the game's ARAM transfers land in host memory.
-2. Audio: the AX / AI / DSP globals in `hle/audio/` (`ax_internal.h`, `audio.cpp`, `ax_mix.cpp`, `ax_effects.cpp`) are
-   still MKWii addresses; find out what GOQEAF's sound path is (CRI ADX on AX, or the game's own) before porting them.
-3. Continue the GX port: display lists (`GXBeginDisplayList` / `GXEndDisplayList` HLEs still use the RVL DL FIFO
+1. Audio: the AX / AI / DSP globals in `hle/audio/` (`ax_internal.h`, `audio.cpp`, `ax_mix.cpp`, `ax_effects.cpp`) are
+   still MKWii addresses; find out what GOQEAF's sound path is (CRI ADX on AX, or the game's own; the driver init is
+   8024DA3C) before porting them. The first ARAM transfers will show in the run log once the sound init runs.
+2. Continue the GX port: display lists (`GXBeginDisplayList` / `GXEndDisplayList` HLEs still use the RVL DL FIFO
    globals), then the first presented frame.
-4. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
+3. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`, and
    resolve the remaining OS / VI / DVD / GX / AX TODO rows (one `opga-recomp` rebind batch per library,
    `rebind_overrides.tsv` rows citing GOQEAF instructions).
-5. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
-6. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
-7. Port the input layer: `hle/input/pad.cpp` routes PADRead to aurora's PAD (aurora::pad), with the keyboard / mouse
+4. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
+5. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
+6. Port the input layer: `hle/input/pad.cpp` routes PADRead to aurora's PAD (aurora::pad), with the keyboard / mouse
    bindings of `input_bindings` mapped to the GameCube controller.
-8. Port saves: CARD HLE onto aurora::card (GCI folder per game under the user data folder).
-9. The launcher (Windows, Linux, macOS) still validates and extracts a Wii disc into `assets/DATA`; teach it the
+7. Port saves: CARD HLE onto aurora::card (GCI folder per game under the user data folder).
+8. The launcher (Windows, Linux, macOS) still validates and extracts a Wii disc into `assets/DATA`; teach it the
    GameCube layout and drop the SYSCONF / NAND steps.
 
 ## Temporary debug edits
