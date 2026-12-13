@@ -23,6 +23,7 @@
 //
 // OPGA_PAD_SCRIPT (testing): timed button presses OR'd into port 0, "seconds:BUTTON[+BUTTON]:duration;..." counted
 // from the first PADRead, e.g. "4:A:0.2;6:START:0.2". Buttons: A B X Y Z L R START UP DOWN LEFT RIGHT.
+// OPGA_PAD_ISOLATE=1 (testing): real devices are ignored; only OPGA_PAD_SCRIPT reaches the game.
 // OPGA_INPUT_SCRIPT (testing): timed host input pushed as real SDL events, so it takes the same path as a keyboard and
 // mouse (aurora's bindings and MouseLayer), "seconds:INPUT[:duration];...": KEY_<SDL scancode name> (KEY_W, KEY_Space,
 // KEY_Return, KEY_Escape, KEY_Tab, KEY_Up ...), MOUSE_LEFT / MOUSE_RIGHT / MOUSE_MIDDLE, WHEEL_UP / WHEEL_DOWN (one
@@ -407,7 +408,17 @@ extern "C" uint32_t PAD__Read_HLE(uint32_t statusArray)
     }
     PADStatus status[PAD_CHANMAX]{};
     const uint32_t motorBits = PADRead(status);
-    if (status[0].err == PAD_ERR_NONE || status[0].err == PAD_ERR_NO_CONTROLLER) {
+    // OPGA_PAD_ISOLATE=1 (testing): real controllers, keyboard and mouse are ignored, so a scripted run cannot be
+    // disturbed by whoever is at the machine (the game window takes the focus when it opens). Only OPGA_PAD_SCRIPT
+    // reaches the game; port 0 reads as a connected, idle controller.
+    static const bool isolate = [] { const char* v = std::getenv("OPGA_PAD_ISOLATE"); return v != nullptr && *v == '1'; }();
+    if (isolate) {
+        for (PADStatus& s : status) {
+            std::memset(&s, 0, sizeof(s));
+            s.err = PAD_ERR_NO_CONTROLLER;
+        }
+        status[0].err = PAD_ERR_NONE;
+    } else if (status[0].err == PAD_ERR_NONE || status[0].err == PAD_ERR_NO_CONTROLLER) {
         ApplyMouseLayer(status[0]);
     }
     if (InputBindings::InputBlocked()) {

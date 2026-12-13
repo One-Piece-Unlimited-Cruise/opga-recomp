@@ -40,7 +40,7 @@ const SCRIPT_A = [
 function run(seconds, script, env = {}) {
   const started = Date.now();
   const r = spawnSync('powershell', ['-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'tools', 'run.ps1'), '-Seconds', String(seconds)], {
-    cwd: ROOT, encoding: 'utf8', env: { ...process.env, OPGA_TRACE_NATIVE: '1', OPGA_PAD_SCRIPT: script, ...env }, windowsHide: true,
+    cwd: ROOT, encoding: 'utf8', env: { ...process.env, OPGA_TRACE_NATIVE: '1', OPGA_PAD_ISOLATE: '1', OPGA_PAD_SCRIPT: script, ...env }, windowsHide: true,
   });
   const log = path.join(ROOT, 'build', 'logs', 'run.log');
   // run.ps1 exits 3 when another instance runs, and its log would then be the previous run's: never judge that.

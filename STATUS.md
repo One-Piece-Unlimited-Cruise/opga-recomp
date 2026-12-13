@@ -55,8 +55,27 @@ sections below.
 | M6 | GameCube controller through PAD (aurora::pad), keyboard / mouse mapping | done | 2026-12-12 | SDL gamepads; keyboard and mouse scheme on port 1 (left / right mouse = A / B, wheel = D-pad, middle drag = C-stick, WASD, Space = Y ...); F10 page lists it; `m6-gate` 53/53 | - | `hle/opga/pad.cpp`, `tools/m6-gate.mjs` |
 | M7 | Audio: AI / DSP / AX or the game's own mixer, ARAM through aurora AR / ARQ, CRI ADX streams | done | 2026-12-12 | GameCube AX HLE with ITD; movie, title music and a spoken clip match independent disc decodes (corr >= 0.99, no drift, no gaps); 32 kHz host output with no drops; Music / Sound Effects / Voices sliders; `m7-gate` 24/24 | - | `hle/audio/ax_gc.cpp`, `ax_gc_itd.h`, `audio_categories.cpp`, `tools/m7-gate.mjs` |
 | M8 | Memory-card saves through CARD (aurora::card) | done | 2026-12-12 | the game creates, writes and stamps its 3-block save (a valid GCI, `AF-GOQE-ONE PIECE_GRAND ADVENTURE.gci`) and loads it on the next boot; a setting saved in run A (Sound: Stereo) is back in run B | none | `tools/m8-check.mjs`, `tools/m8-gate.mjs`, `build/logs/m8/` |
-| M9 | Sofdec movies (`movie/*.sfd`), title screen, a battle | partial | 2026-12-12 | the opening movie (`movie/oga2op.sfd`) plays with picture and sound; the Sofdec / ADX logos, the title screen, the main menu, Options and Grand Adventure (captain select, intro text, the Sea Map) draw at 60 FPS | a battle not checked | `build/logs/title_screen.png`, `build/logs/middleware_logos.png`, `build/logs/grand_adventure_*.png` |
+| M9 | Sofdec movies (`movie/*.sfd`), title screen, a battle | done | 2026-12-13 | the only movie the game names (`movie/oga2op.sfd`) plays at boot and as the title's attract mode, picture moving, sound = disc decode (0.999); title, menus; a Versus battle vs the CPU from settings through the fight, KO and win jingle back to the character select at 60 FPS, timer at the game's 1 count / 1.5 s; `m9-gate` 23/23 | - | `tools/m9-check.mjs`, `tools/m9-gate.mjs`, `build/logs/m9/` |
 | M10 | Launcher: GameCube disc check and extraction (no partitions), memory card instead of NAND / SYSCONF | done | 2026-12-12 | `tools/m10-gate.mjs` FINISHED (no Wii-era text under launcher/); GameCube-only disc check (nodtool info), extraction byte-identical to `data/extract`; memory card instead of NAND / SYSCONF; icon from `opening.bnr`; Windows self-tests pass | none | `tools/m10-gate.mjs`, `tools/m10_allowlist.tsv`, `build/logs/m10_e2e_install.log` |
+
+**Movies, title and a battle (M9, 2026-12-13).** `node tools/m9-check.mjs` (two windowed runs, empty card,
+`OPGA_PAD_ISOLATE=1` so only the scripted input reaches the game), then `node tools/m9-gate.mjs`:
+- Movies: main.dol names one movie, `movie/oga2op.sfd` (`80073688` maps movie ids 0 and 1 to it); `e3demo.sfd` is on the
+  disc but never played. It plays at boot and again as the title screen's attract mode (after about 35-45 s idle). Both
+  times the picture moves (shot-to-shot differences, at most one dark shot for the movie's own fades) and the sound
+  matches an independent decode of the SFD's ADX (0.999, no gaps, no drift).
+- Title screen: `bgm_title` plays, the picture is up.
+- Battle: Grand Battle > Versus > Single Player, settings # of Wins 1 / Time Limit 60, Luffy against the CPU, random
+  stage, 20 s of attacks, then idle. `OPGA_TRACE_BATTLE=1` logs the game's battle timer every second (parameter block
+  `*(u32*)0x803F85A0`, +0x190 / +0x194 / +0x198): it starts at 6099 (60 x 100 + 99) and falls 66.67 per second, the
+  game's 10/9 per frame (one count per 90 frames, 1.5 s), with VI at 60.0 Hz; it stops when the round ends (a KO with
+  time left) and the block is cleared when the game leaves the battle. The streams play in order: stage music, both
+  fighters' opening lines (`bs_*`), the announcer (`sa_def_fbt`, `sa_def_ft`), the victory jingle (`jing_win`), the
+  winner's line (`ws_*`), then `bgm_modsel` again at the character select. 60 FPS throughout (at most one second below 58,
+  while the stage loads), no fatal / unknown / unimplemented line.
+- New test switch: `OPGA_PAD_ISOLATE=1` makes PADRead ignore real devices. Without it, a key pressed at the machine while
+  the game window has the focus reaches the game (that is how an earlier scripted run missed the memory-card prompt).
+- `[opga] dvd read` now also logs every read at offset 0 (a file started again, e.g. the movie in attract mode).
 
 **Audio finished (M7, 2026-12-12).** Measured instead of listened to. `node tools/m7-check.mjs` makes three headless
 runs on an empty card with `OPGA_AUDIO_DUMP`, then `node tools/m7-gate.mjs` judges them:
@@ -442,13 +461,11 @@ None that stops the run.
 
 1. The runtime's published FST adds a `/sys` directory (boot.bin, bi2.bin, apploader.img, main.dol, fst.bin) that the
    real disc's FST does not have; the game runs with it, but the guest FST should match the disc.
-2. Play on past the title screen with scripted input (START, the main menu, a battle) and note the next screens and any
-   stall.
-3. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`.
-4. Reset: `OSResetSystem` (801FB0E0) is now replaced and exits the process; on a GameCube (0,0,0) / (1,0,0) restart the
+2. Settle the 21 ambiguous SDK names (`map_report.json` `sdkAmbiguousNames`) in `projects/opga/sdk_names.tsv`.
+3. Reset: `OSResetSystem` (801FB0E0) is now replaced and exits the process; on a GameCube (0,0,0) / (1,0,0) restart the
    game. Restart the guest instead (callers 802599A0, 800053E0, 8000312C).
-5. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
-6. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
+4. Confirm the map's SDK span ends (801F5438, 80231254, 802B8434, 802BBB9C) and `memcpy` in Ghidra project `opga`.
+5. Confirm the MEM1 arena lo in OPGA's OSInit (`guest_region.h`).
 
 ## Temporary debug edits
 

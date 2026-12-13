@@ -7,7 +7,12 @@
 //   disc-read   first DVDReadPrio / DVDReadAsyncPrio served from the disc root
 // "[opga] status t=<s> copies=<n> (+<per second>)" every second after "main". The OPUA recomp also printed
 // game objects (its Project, the fiber scheduler's task); OPGA's counterparts are not identified yet.
-// "[opga] dvd read #<n> <path> off=<o> len=<n>" for the first read of each disc file, the first 64 reads, then every 256th.
+// "[opga] dvd read #<n> <path> off=<o> len=<n>" for the first read of each disc file, every read at offset 0, the first 64
+// reads, then every 256th.
+// OPGA_TRACE_BATTLE=1 (testing): "[opga] battle t=<s> retraces=<n> start=<f> remaining=<f> elapsed=<f>" every second.
+// The battle parameter block is *(u32*)0x803F85A0 (r13-0x7800); its round timer is a float in hundredths of a displayed
+// count: +0x190 the start (limit * 100 + 99, set at round start 8004E944), +0x194 the time left, +0x198 the elapsed time.
+// 800A2C38 takes 10/9 off it every logic tick (one count per 90 frames, 1.5 s at 60 Hz). Ghidra opga, read-only.
 // Switch: OPGA_HLE_STATUS=0 stops the status thread; the milestone lines stay (opga_hle_switch.h).
 #include "hle/opga/milestones.h"
 #include "hle/opga/opga_hle_switch.h"
@@ -18,6 +23,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <mutex>
 #include <set>
@@ -65,6 +71,19 @@ void StatusThread() {
                      static_cast<long long>(t.count()), static_cast<unsigned long long>(copies),
                      static_cast<unsigned long long>(copies - lastCopies));
         std::fflush(stderr);
+        static const bool traceBattle = [] { const char* v = std::getenv("OPGA_TRACE_BATTLE"); return v && v[0] == '1'; }();
+        if (traceBattle) {
+            uint32_t params = 0, retraces = 0, start = 0, remaining = 0, elapsed = 0;
+            Memory::TryRead32(0x803F8994u, retraces);
+            if (Memory::TryRead32(0x803F85A0u, params) && params >= 0x80000000u && params < 0x81800000u - 0x200u) {
+                Memory::TryRead32(params + 0x190u, start);
+                Memory::TryRead32(params + 0x194u, remaining);
+                Memory::TryRead32(params + 0x198u, elapsed);
+            }
+            auto asFloat = [](uint32_t bits) { float f; std::memcpy(&f, &bits, sizeof(f)); return f; };
+            std::fprintf(stderr, "[opga] battle t=%llds retraces=%u start=%.2f remaining=%.2f elapsed=%.2f\n",
+                         static_cast<long long>(t.count()), retraces, asFloat(start), asFloat(remaining), asFloat(elapsed));
+        }
         static int stalledSeconds = 0;
         stalledSeconds = copies == lastCopies ? stalledSeconds + 1 : 0;
         lastCopies = copies;
@@ -189,7 +208,8 @@ extern "C" void OpgaTraceDvdRead(const char* path, uint32_t offset, uint32_t len
     std::lock_guard<std::mutex> lock(mutex);
     ++reads;
     const bool firstForPath = seen.insert(path ? path : "?").second;
-    if (!firstForPath && reads > 64 && (reads % 256) != 0) return;
+    // A read at offset 0 starts a file again (a movie replayed, an archive's header): always logged.
+    if (!firstForPath && offset != 0 && reads > 64 && (reads % 256) != 0) return;
     std::fprintf(stderr, "[opga] dvd read #%llu %s off=0x%X len=0x%X\n", static_cast<unsigned long long>(reads),
                  path ? path : "?", offset, length);
     std::fflush(stderr);
