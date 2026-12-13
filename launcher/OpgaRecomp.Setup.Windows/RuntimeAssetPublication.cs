@@ -22,8 +22,9 @@ internal static class RuntimeAssetPublication
             foreach (var (relativePath, fileName) in ProductRuntimeAssets.Files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                File.Copy(ProductRuntimeAssets.SourceFile(sourceAssets, relativePath),
-                    Path.Combine(preparedProduct, fileName));
+                var prepared = Path.Combine(preparedProduct, fileName);
+                Directory.CreateDirectory(Path.GetDirectoryName(prepared)!);
+                File.Copy(ProductRuntimeAssets.SourceFile(sourceAssets, relativePath), prepared);
             }
 
             if (!ToolkitFingerprint.ProductRuntimeAssetsMatch(preparedProduct, expectedFingerprint,

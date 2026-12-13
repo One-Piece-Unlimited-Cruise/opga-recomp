@@ -53,6 +53,8 @@ struct RuntimeUserConfig {
     std::optional<bool> disableCopyFilter;
     std::optional<bool> textureReplacements;
     std::optional<bool> textureDumps;
+    std::optional<bool> keyboardPrompts;
+    std::optional<bool> cheatsMenu;
     std::optional<bool> showFps;
     std::optional<float> audioVolume;
     std::optional<float> audioMusicVolume;
@@ -286,7 +288,12 @@ inline void EnsureConfigFile() {
               "# unmatched texture to Cache/texture_dumps under the name a\n"
               "# replacement would need. Both are read once, at startup.\n"
               "texture_replacements = false\n"
-              "texture_dumps = false\n\n"
+              "texture_dumps = false\n"
+              "# Keyboard / mouse button prompts: the Command Chart glyphs and the\n"
+              "# Secret Attack clash icons show the keys and mouse buttons bound to\n"
+              "# the GameCube buttons (keyboard_prompts/ beside the game). Your own\n"
+              "# texture_replacements win over them. Read once, at startup.\n"
+              "keyboard_prompts = true\n\n"
               "[audio]\n"
               "volume = 1.0\n"
               "# Category volumes: music (background music, movies), sound effects, voices (spoken lines).\n"
@@ -298,6 +305,11 @@ inline void EnsureConfigFile() {
               "[controller]\n"
               "# GameCube controller vibration (the game's PADControlMotor calls).\n"
               "rumble = true\n\n"
+              "[game]\n"
+              "# A Cheats item in the battle pause menu (Infinite HP, Infinite Gauge, No\n"
+              "# Knockdown, Always Defense Break for player 1; not in the game). Read once,\n"
+              "# at startup.\n"
+              "cheats_menu = true\n\n"
               "[discord]\n"
               "# Rich Presence talks only to a locally-running Discord client.\n"
               "# Off until client_id is set: put a Discord application ID there\n"
@@ -428,6 +440,8 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
     config.showFps = FindConfigValue<bool>(document, "video", "show_fps");
     config.textureReplacements = FindConfigValue<bool>(document, "video", "texture_replacements");
     config.textureDumps = FindConfigValue<bool>(document, "video", "texture_dumps");
+    config.keyboardPrompts = FindConfigValue<bool>(document, "video", "keyboard_prompts");
+    config.cheatsMenu = FindConfigValue<bool>(document, "game", "cheats_menu");
 
     auto readVolume = [&](std::string_view key) -> std::optional<float> {
         auto value = FindConfigFloat(document, "audio", key);
@@ -788,6 +802,17 @@ inline bool TextureDumps(bool fallback = false) {
     return Get().textureDumps.value_or(fallback);
 }
 
+// The bundled keyboard / mouse button prompts (runtime/src/keyboard_prompts.cpp). On by default;
+// a player on a controller turns them off to get the GameCube button art back.
+inline bool KeyboardPrompts(bool fallback = true) {
+    return Get().keyboardPrompts.value_or(fallback);
+}
+
+// The Cheats item in the battle pause menu (hle/opga/cheats_menu.cpp). On by default.
+inline bool CheatsMenu(bool fallback = true) {
+    return Get().cheatsMenu.value_or(fallback);
+}
+
 inline std::string GraphicsApi(std::string fallback = "auto") {
     return Get().graphicsApi.value_or(std::move(fallback));
 }
@@ -888,6 +913,12 @@ inline void LogLoadedConfig() {
             }
             if (config.textureReplacements) {
                 std::cout << " texture_replacements=" << (*config.textureReplacements ? "true" : "false");
+            }
+            if (config.cheatsMenu) {
+                std::cout << " cheats_menu=" << (*config.cheatsMenu ? "true" : "false");
+            }
+            if (config.keyboardPrompts) {
+                std::cout << " keyboard_prompts=" << (*config.keyboardPrompts ? "true" : "false");
             }
             if (config.textureDumps) {
                 std::cout << " texture_dumps=" << (*config.textureDumps ? "true" : "false");

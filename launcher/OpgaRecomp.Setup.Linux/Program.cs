@@ -152,6 +152,8 @@ internal static class Program
 
         // The runtime reads the game files from dvd_root at every launch, not just at translation time.
         RuntimeConfiguration.SetDvdRoot(RuntimeConfiguration.ResolveConfigPath(installDir), dataDir);
+        // The keyboard / mouse button prompts and the Cheats pause-menu item, unless the player turned them off.
+        RuntimeConfiguration.EnsureFeatureDefaults(RuntimeConfiguration.ResolveConfigPath(installDir));
 
         reporter.Progress(InstallStages.Shortcuts, "Install complete", 99);
     }

@@ -47,6 +47,7 @@ internal static class SelfTests
         Test("Shared runtime configuration", () => TestPathSettingRoundTrip("dvd_root",
             RuntimeConfiguration.SetDvdRoot, RuntimeConfiguration.RemoveDvdRootIfOwned), failures);
         Test("Runtime configuration key matching", TestRuntimeConfigurationKeyMatching, failures);
+        Test("Runtime configuration feature defaults", TestRuntimeConfigurationFeatureDefaults, failures);
         Test("Runtime configuration quoted keys", TestRuntimeConfigurationQuotedKeys, failures);
         Test("Install location validation", TestInstallLocationValidation, failures);
         Test("Command line contract", TestCommandLineContract, failures);
@@ -585,6 +586,45 @@ internal static class SelfTests
             removeIfOwned(config, owned);
             if (RuntimeConfiguration.GetPath(config, key) is not null)
                 throw new Exception($"Uninstall did not remove its owned {key} setting.");
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Setup turns the keyboard prompts and the Cheats item on in Config.toml, but a value the player set stays,
+    /// and the rest of the file (other tables, comments) is kept as it was.
+    /// </summary>
+    private static void TestRuntimeConfigurationFeatureDefaults()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "opga-features-" + Guid.NewGuid().ToString("N"));
+        var config = Path.Combine(root, RuntimeConfiguration.ConfigFileName);
+        try
+        {
+            Directory.CreateDirectory(root);
+            RuntimeConfiguration.EnsureFeatureDefaults(config);
+            if (RuntimeConfiguration.GetBool(config, "video", "keyboard_prompts") != true ||
+                RuntimeConfiguration.GetBool(config, "game", "cheats_menu") != true)
+                throw new Exception("A new Config.toml did not get keyboard_prompts and cheats_menu turned on.");
+
+            File.WriteAllText(config,
+                "[video]\nwidescreen = true # mine\nkeyboard_prompts = false\n\n[audio]\nvolume = 0.5\n");
+            RuntimeConfiguration.EnsureFeatureDefaults(config);
+            var text = File.ReadAllText(config);
+            if (RuntimeConfiguration.GetBool(config, "video", "keyboard_prompts") != false)
+                throw new Exception("keyboard_prompts = false set by the player was overwritten.");
+            if (RuntimeConfiguration.GetBool(config, "game", "cheats_menu") != true)
+                throw new Exception("A missing cheats_menu was not added.");
+            if (!text.Contains("widescreen = true # mine", StringComparison.Ordinal) ||
+                !text.Contains("volume = 0.5", StringComparison.Ordinal))
+                throw new Exception("Adding the feature defaults changed other settings.");
+
+            var before = File.ReadAllText(config);
+            RuntimeConfiguration.EnsureFeatureDefaults(config);
+            if (File.ReadAllText(config) != before)
+                throw new Exception("A second run rewrote a Config.toml that already had every feature key.");
         }
         finally
         {
@@ -1523,6 +1563,18 @@ internal static class SelfTests
             var changedRuntimeAssets = ToolkitFingerprint.ComputeRuntimeAssets(root);
             if (changedRuntimeAssets == runtimeAssets)
                 throw new Exception("A copied runtime asset did not change its publication identity.");
+            var unlistedPrompt = Path.Combine(root, "BuildWorkspace", "runtime", "assets",
+                ProductRuntimeAssets.KeyboardPromptsDirectory, "replace", "tex1_8x8_0000000000000000_5.png");
+            File.WriteAllText(unlistedPrompt, "unlisted");
+            try
+            {
+                ToolkitFingerprint.ComputeRuntimeAssets(root);
+                throw new Exception("A keyboard prompt missing from ProductRuntimeAssets.Files was fingerprinted.");
+            }
+            catch (InvalidDataException) { }
+            finally { File.Delete(unlistedPrompt); }
+            if (ToolkitFingerprint.ComputeRuntimeAssets(root) != changedRuntimeAssets)
+                throw new Exception("Removing an unlisted keyboard prompt did not restore the asset identity.");
 
             // Cache-reuse subsets: translator or native registration changes invalidate translation
             // but not toolchain, since CMake/Ninja rebuild exactly the affected objects; a compiler
@@ -1583,7 +1635,7 @@ internal static class SelfTests
 
             var product = Path.Combine(root, "product");
             Directory.CreateDirectory(product);
-            File.Copy(dspRom, Path.Combine(product, "dsp_coef.bin"));
+            CopyFakeRuntimeAssets(root, product);
             if (!ToolkitFingerprint.ProductRuntimeAssetsMatch(product, changedRuntimeAssets))
                 throw new Exception("Copied product assets did not match their source identity.");
             File.WriteAllText(Path.Combine(product, "dsp_coef.bin"), "stale");
@@ -1655,13 +1707,25 @@ internal static class SelfTests
         File.WriteAllText(Path.Combine(root, "BuildWorkspace", "runtime", "src", "main.cpp"), "int main();");
         File.WriteAllText(Path.Combine(root, "BuildWorkspace", "runtime", "assets", "dsp", "dsp_coef.bin"),
             "dsp");
+        var assets = Path.Combine(root, "BuildWorkspace", "runtime", "assets");
+        foreach (var (relativePath, productFileName) in ProductRuntimeAssets.Files)
+        {
+            if (productFileName == "dsp_coef.bin") continue;
+            var file = ProductRuntimeAssets.SourceFile(assets, relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, productFileName);
+        }
     }
 
     private static void CopyFakeRuntimeAssets(string root, string productDirectory)
     {
         var source = Path.Combine(root, "BuildWorkspace", "runtime", "assets");
-        File.Copy(Path.Combine(source, "dsp", "dsp_coef.bin"),
-            Path.Combine(productDirectory, "dsp_coef.bin"), overwrite: true);
+        foreach (var (relativePath, productFileName) in ProductRuntimeAssets.Files)
+        {
+            var destination = Path.Combine(productDirectory, productFileName);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(ProductRuntimeAssets.SourceFile(source, relativePath), destination, overwrite: true);
+        }
     }
 
     private static bool TryCreateFileLink(string linkPath, string targetPath)

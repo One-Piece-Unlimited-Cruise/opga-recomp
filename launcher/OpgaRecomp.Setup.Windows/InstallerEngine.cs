@@ -308,6 +308,7 @@ internal sealed class InstallerEngine
         transaction.Publish();
         transaction.RecordRuntimeConfigurationMutation(configSnapshot);
         RuntimeConfiguration.SetDvdRoot(configPath, InstalledLayout.GameData(installDirectory));
+        RuntimeConfiguration.EnsureFeatureDefaults(configPath);
         transaction.Commit();
 
         try

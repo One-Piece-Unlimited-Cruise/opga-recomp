@@ -81,6 +81,36 @@ public static class RuntimeConfiguration
     public static void SetDvdRoot(string configPath, string dvdRoot) =>
         SetPath(configPath, "dvd_root", dvdRoot);
 
+    /// <summary>
+    /// The features setup turns on, written out so <c>Config.toml</c> shows them: the keyboard / mouse button prompts
+    /// (<c>[video] keyboard_prompts</c>) and the Cheats item in the battle pause menu (<c>[game] cheats_menu</c>).
+    /// A key the file already has is left as it is, so a player who turned one off keeps it off across updates.
+    /// </summary>
+    public static readonly (string Section, string Key, bool Value)[] FeatureDefaults =
+    [
+        ("video", "keyboard_prompts", true),
+        ("game", "cheats_menu", true)
+    ];
+
+    public static void EnsureFeatureDefaults(string configPath)
+    {
+        var document = Parse(File.Exists(configPath) ? File.ReadAllText(configPath) : DefaultConfig);
+        var changed = false;
+        foreach (var (section, key, value) in FeatureDefaults)
+        {
+            if (Find(document, [section], key) is not null) continue;
+            Append(document, [section], new KeyValueSyntax(key, new BooleanValueSyntax(value)));
+            changed = true;
+        }
+        if (changed) Save(configPath, document);
+    }
+
+    /// <summary>A <c>[section] key = true/false</c> value, or null when the file has none.</summary>
+    public static bool? GetBool(string configPath, string section, string key) =>
+        TryLoad(configPath) is { } document && Find(document, [section], key)?.Item.Value is BooleanValueSyntax value
+            ? value.Value
+            : null;
+
     public static void RemoveDvdRootIfOwned(string configPath, string dvdRoot) =>
         RemovePathIfOwned(configPath, "dvd_root", dvdRoot);
 

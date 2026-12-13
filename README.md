@@ -72,6 +72,21 @@ with it open, Esc closes it. While the F10 menu is open the game sees an idle co
 `keyboard_bindings.dat` in the user folder; the wheel, the drag and Esc are fixed. Rumble follows the game's own
 vibration calls and can be switched off.
 
+**Button prompts for the keyboard and mouse.** The Pause Menu's Command Chart and the Secret Attack clash emblems show
+the keys and mouse buttons of the table above instead of the GameCube buttons (`keyboard_prompts/` beside the game,
+drawn by `programs/ButtonPrompts/gen.cs`). They show the default layout, not keys rebound in the F10 menu. To get the
+GameCube art back, for example when playing on a controller, set `keyboard_prompts = false` under `[video]` in
+`Config.toml`. Replacements of your own in `texture_replacements/` (with `texture_replacements = true`) win over them.
+The clash labels are the game's own textures: the release carries only the new icon for the inside of each ring, and
+the runtime paints it onto the label when the game loads that texture.
+
+**A Cheats item in the battle pause menu** (not in the game). Pause during a battle and pick **Cheats** to switch Infinite
+HP, Infinite Gauge, No Knockdown and Always Defense Break for player 1. A toggles the highlighted cheat, B goes back.
+The cheats start off and stay as set from battle to battle until the game is closed. Turn the item off with
+`cheats_menu = false` under `[game]` in `Config.toml`. It is the Dolphin patch BP-001 (`programs/CheatsMenu`) done by the
+runtime (`runtime/src/hle/opga/cheats_menu.cpp`): the game stays the retail `main.dol`, and the labels are made in the
+game's own menu font from its words in memory, so no game art is shipped.
+
 **An in-game settings bar.** Press **F10** in the game window for the runtime settings bar: resolution, graphics
 (display mode, aspect ratio, VSync, FPS counter), controller settings (the detected gamepads per port, setting up one SDL
 does not recognise, the key table and rebinding, vibration) and audio (Master, Music for background music, jingles and

@@ -129,6 +129,28 @@ set_path() {
     mv "$temporary" "$config"
 }
 set_path dvd_root "$workspace/Assets/DATA"
+# The keyboard / mouse button prompts and the Cheats pause-menu item, as RuntimeConfiguration.EnsureFeatureDefaults
+# does on Windows and Linux: a key the file already has (a player's own choice) is kept.
+ensure_default() {
+    local section=$1 key=$2 value=$3 temporary="$config.tmp"
+    if awk -v section="$section" -v key="$key" '
+        /^[[:space:]]*\[/ { inside = ($0 ~ "^[[:space:]]*\\[" section "\\][[:space:]]*$") }
+        inside && $0 ~ "^[[:space:]]*" key "[[:space:]]*=" { found = 1 }
+        END { exit found ? 0 : 1 }' "$config"; then
+        return
+    fi
+    if grep -q "^[[:space:]]*\[$section\][[:space:]]*$" "$config"; then
+        awk -v section="$section" -v line="$key = $value" '
+            { print }
+            $0 ~ "^[[:space:]]*\\[" section "\\][[:space:]]*$" { print line }
+        ' "$config" > "$temporary"
+    else
+        { cat "$config"; printf '\n[%s]\n%s = %s\n' "$section" "$key" "$value"; } > "$temporary"
+    fi
+    mv "$temporary" "$config"
+}
+ensure_default video keyboard_prompts true
+ensure_default game cheats_menu true
 
 destination="$HOME/Applications"
 if [[ "$install_location" == applications ]]; then destination=/Applications; fi

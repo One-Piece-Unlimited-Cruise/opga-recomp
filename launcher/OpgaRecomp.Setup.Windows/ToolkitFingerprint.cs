@@ -205,6 +205,20 @@ internal static class ToolkitFingerprint
         foreach (var (relativePath, productFileName) in ProductRuntimeAssets.Files)
             AddRequiredMappedFile(entries, ProductRuntimeAssets.SourceFile(assets, relativePath),
                 productFileName, cancellationToken);
+        // The keyboard prompts are a generated set: a file the list does not name would be built into every
+        // product by CMake but never published or verified by setup.
+        var prompts = Path.Combine(assets, ProductRuntimeAssets.KeyboardPromptsDirectory);
+        if (Directory.Exists(prompts))
+        {
+            foreach (var file in Directory.EnumerateFiles(prompts, "*", SearchOption.AllDirectories))
+            {
+                var productName = ProductRuntimeAssets.KeyboardPromptsDirectory + "/" +
+                                  Path.GetRelativePath(prompts, file).Replace('\\', '/');
+                if (!entries.ContainsKey(productName))
+                    throw new InvalidDataException(
+                        $"{file} is not listed in ProductRuntimeAssets.Files (InstalledLayout.cs).");
+            }
+        }
         return BuildIdentity(RuntimeAssetsVersion, entries);
     }
 
