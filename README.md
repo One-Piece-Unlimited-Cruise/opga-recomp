@@ -22,7 +22,7 @@ There is no emulator in the loop, no interpreter, no JIT and no PowerPC code at 
 ## State
 
 > [!NOTE]
-> Version 0.9.0. The game boots and plays: the memory-card prompt, the opening movie (also as the title screen's attract
+> Version 1.0.0. The game boots and plays: the memory-card prompt, the opening movie (also as the title screen's attract
 > mode), the title screen and menus, Grand Battle (a Versus battle against the CPU through the fight, the KO and back to
 > the character select), Grand Adventure up to the Sea Map, Options and memory-card saves that load on the next boot. It
 > runs at 60 FPS with sound. Not every mode and stage has been played through yet. [STATUS.md](STATUS.md) has each
