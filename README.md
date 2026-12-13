@@ -3,7 +3,7 @@
 <p align="center">
   <img alt="Windows 10 / 11, x64" src="https://img.shields.io/badge/Windows-10%20%2F%2011%20%C2%B7%20x64-0078D4">
   <img alt="PowerPC static recompilation" src="https://img.shields.io/badge/PowerPC-static%20recompilation-FF9F0A">
-  <img alt="Status: scaffold" src="https://img.shields.io/badge/status-scaffold-E3B341">
+  <img alt="Status: playable" src="https://img.shields.io/badge/status-playable-2EA44F">
   <a href="LICENSE"><img alt="License: GPLv3" src="https://img.shields.io/badge/license-GPLv3-2EA44F?logo=gnu&amp;logoColor=white"></a>
 </p>
 
@@ -21,22 +21,22 @@ There is no emulator in the loop, no interpreter, no JIT and no PowerPC code at 
 
 ## State
 
-> [!WARNING]
-> Version 0.9.0, a scaffold. The code base is the One Piece: Recompiled Adventure (Wii, Unlimited Adventure) 1.0.0
-> tree, renamed for this game, with its game-specific modules removed. OPGA is a **GameCube** game, so the Wii parts
-> of the runtime (IOS, NAND, the virtual Wii Remote, MEM2) still have to be replaced with their GameCube counterparts
-> (DVD on the disc root, CARD memory-card saves, the GameCube controller through PAD, ARAM). Nothing boots yet.
-> [STATUS.md](STATUS.md) has what is done, the port plan and the next step.
+> [!NOTE]
+> Version 0.9.0. The game boots and plays: the memory-card prompt, the opening movie (also as the title screen's attract
+> mode), the title screen and menus, Grand Battle (a Versus battle against the CPU through the fight, the KO and back to
+> the character select), Grand Adventure up to the Sea Map, Options and memory-card saves that load on the next boot. It
+> runs at 60 FPS with sound. Not every mode and stage has been played through yet. [STATUS.md](STATUS.md) has each
+> milestone with its evidence and the next steps.
 
-What is set up for GameCube already:
+What works:
 
-- **The translator manifest** `projects/opga/recomp.yml`: GOQEAF `main.dol` hash, 24 MiB MEM1, SDA bases, entry
-  `0x80003154`.
-- **The function map** `projects/opga/MAP.txt`: 10,974 function starts from the `opga` Ghidra project, 506 Dolphin SDK
-  names from Dolphin's signature database (two SDK spans in `projects/opga/map_config.json`).
-- **aurora for GameCube**: aurora's Dolphin (GameCube) SDK side (`AURORA_TARGET_RVL` off), its memory-card library
-  (`aurora::card`) and its OS / ARAM layer (`aurora::os`, `AR` / `ARQ` with 16 MiB of ARAM) are built and linked, beside
-  GX, VI, PAD and SI.
+- **Translation**: GOQEAF's `main.dol` (checked by SHA-256, `projects/opga/recomp.yml`) is translated to C++ with the
+  function map `projects/opga/MAP.txt` (10,974 function starts) and compiled with LLVM-MinGW.
+- **GameCube runtime on aurora**: GX graphics, VI at 60 Hz, DVD on the extracted disc, ARAM, the GameCube AX audio
+  microcode (CRI ADX music and voices, Sofdec movies), memory-card saves as GCI files in the user folder.
+- **Controls**: GameCube controllers through SDL, or keyboard and mouse (see [Controls](#controls)).
+- **Settings** (F10): display, audio volumes per category (music, sound effects, voices), controllers, vibration.
+- **Setup**: the installer checks the disc (NTSC-U `GOQEAF` only), extracts it, translates and compiles on your machine.
 
 ## Requirements
 
@@ -136,11 +136,12 @@ No. Everything is compiled to native code before you press play. At run time not
 No. The translated code is derived from the game, so it is never committed or released. You build it from your own dump.
 
 **Which game version works?**
-Only the NTSC-U release `GOQEAF`, once the port is done. Translating another executable against this manifest would
+Only the NTSC-U release `GOQEAF`. Translating another executable against this manifest would
 give a subtly broken game.
 
 **Is it done?**
-No. It does not boot yet. See [STATUS.md](STATUS.md).
+Mostly. The game boots and plays at 60 FPS with sound; not every mode and stage has been played through. See
+[STATUS.md](STATUS.md).
 
 ## AI usage
 
