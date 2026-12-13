@@ -4,13 +4,16 @@
 
 <p align="center">
   <img alt="Windows 10 / 11, x64" src="https://img.shields.io/badge/Windows-10%20%2F%2011%20%C2%B7%20x64-0078D4">
+  <img alt="Linux, x86_64 / aarch64" src="https://img.shields.io/badge/Linux-x86__64%20%2F%20aarch64-FCC624">
+  <img alt="macOS 12+, arm64 / x86_64" src="https://img.shields.io/badge/macOS-12%2B%20%C2%B7%20arm64%20%2F%20x86__64-555555">
   <img alt="PowerPC static recompilation" src="https://img.shields.io/badge/PowerPC-static%20recompilation-FF9F0A">
-  <img alt="Status: playable" src="https://img.shields.io/badge/status-playable-2EA44F">
+  <img alt="Milestones M0 to M10 done" src="https://img.shields.io/badge/milestones-M0%E2%80%93M10%20done-2EA44F">
   <a href="LICENSE"><img alt="License: GPLv3" src="https://img.shields.io/badge/license-GPLv3-2EA44F?logo=gnu&amp;logoColor=white"></a>
 </p>
 
 A native PC build of **Shonen Jump's One Piece: Grand Adventure** (GameCube, NTSC-U `GOQEAF`), made with static
-recompilation: the game's `main.dol` is translated to C++ ahead of time and compiled into a normal Windows executable.
+recompilation: the game's `main.dol` is translated to C++ ahead of time and compiled into a normal executable for
+Windows, Linux or macOS.
 
 There is no emulator in the loop, no interpreter, no JIT and no PowerPC code at run time.
 
@@ -21,39 +24,32 @@ There is no emulator in the loop, no interpreter, no JIT and no PowerPC code at 
 
 ---
 
-## State
+## What it does
 
-> [!NOTE]
-> Version 1.0.0. The game boots and plays: the memory-card prompt, the opening movie (also as the title screen's attract
-> mode), the title screen and menus, Grand Battle (a Versus battle against the CPU through the fight, the KO and back to
-> the character select), Grand Adventure up to the Sea Map, Options and memory-card saves that load on the next boot. It
-> runs at 60 FPS with sound. Not every mode and stage has been played through yet. [STATUS.md](STATUS.md) has each
-> milestone with its evidence and the next steps.
+**Runs the game natively.** All 11,061 functions of `main.dol` are translated (10,963 function starts in the function
+map, the rest found while translating). The build runs the game's own startup (OSInit, DVD, the CRI file system), the
+memory-card check, the Bandai Namco, CRI Sofdec and ADX logos, the opening movie and the title screen at 60 FPS, and
+from there the game itself. Every milestone in [STATUS.md](STATUS.md) (M0 to M10) is done.
 
-What works:
+**Saves to a memory card in a host folder.** Slot A is a folder of `.gci` files, the format Dolphin's GCI folders use.
+The game creates its 3-block save there (`AF-GOQE-ONE PIECE_GRAND ADVENTURE.gci`), writes it from Options > Memory
+Card, and loads it on the next boot ("Loaded game data."), settings included. An installed game keeps the card in
+`%LOCALAPPDATA%\One Piece Grand Recompilation\USA\Card A`, beside Config.toml, logs and cache. Uninstalling, updating or
+rebuilding never touches it.
 
-- **Translation**: GOQEAF's `main.dol` (checked by SHA-256, `projects/opga/recomp.yml`) is translated to C++ with the
-  function map `projects/opga/MAP.txt` (10,974 function starts) and compiled with LLVM-MinGW.
-- **GameCube runtime on aurora**: GX graphics, VI at 60 Hz, DVD on the extracted disc, ARAM, the GameCube AX audio
-  microcode (CRI ADX music and voices, Sofdec movies), memory-card saves as GCI files in the user folder.
-- **Controls**: GameCube controllers through SDL, or keyboard and mouse (see [Controls](#controls)).
-- **Settings** (F10): display, audio volumes per category (music, sound effects, voices), controllers, vibration.
-- **Setup**: the installer checks the disc (NTSC-U `GOQEAF` only), extracts it, translates and compiles on your machine.
+**Plays the game.** Played through so far: the memory-card prompt, the opening movie (also as the title screen's
+attract mode), the title screen and menus, Grand Battle (a Versus battle against the CPU from the settings through the
+fight, the KO and the win jingle back to the character select, with the battle timer at the game's own pace), Grand
+Adventure up to the Sea Map, and Options. Not every mode, stage and character has been played through yet.
 
-## Requirements
+**Sound.** The GameCube's audio DSP is replaced by a native mixer for the game's own AX microcode, and the game's ARAM
+is a host buffer. The CRI ADX music and voices, the Sofdec movie sound and the sound-bank effects play through the PC's
+audio device at 32 kHz. Measured against independent decodes of the disc data, the opening movie, the title music and a
+spoken clip match (correlation 0.99 or better, no drift, no gaps). The game's own Options > Sound (Mono by default, or
+Stereo) still decides whether it mixes in stereo.
 
-- Windows 10 or 11, 64-bit
-- A GPU with Direct3D 12 or Vulkan support
-- A clean, unmodified **NTSC-U `GOQEAF`** disc image of One Piece: Grand Adventure, dumped by you.
-  `main.dol` is checked by SHA-256 (`projects/opga/recomp.yml`); any other region or a modified executable is rejected.
-
-> [!NOTE]
-> Nobody here will tell you where to get the game. Dumping your own disc is on you, and links to game files won't be
-> provided or tolerated.
-
-## Controls
-
-Gamepads connected through SDL take GameCube controller ports 1 to 4. The keyboard and mouse also drive port 1:
+**Controls: GameCube controllers, keyboard and mouse.** Gamepads connected through SDL take GameCube controller ports
+1 to 4. The keyboard and mouse also drive port 1:
 
 | Key / mouse | GameCube | Used for |
 |---|---|---|
@@ -72,29 +68,73 @@ Gamepads connected through SDL take GameCube controller ports 1 to 4. The keyboa
 | Arrow keys | D-pad | Menus |
 
 The middle mouse button alone presses nothing: the game has no lock-on. Esc is START only while the F10 menu is closed;
-with it open, Esc closes it. F10 opens the settings menu, where Controller lists the same table; while it is open the
-game sees an idle controller. Keys rebound there are kept in `keyboard_bindings.dat` in the user folder; the wheel, the
-drag and Esc are fixed.
+with it open, Esc closes it. While the F10 menu is open the game sees an idle controller. Keys rebound there are kept in
+`keyboard_bindings.dat` in the user folder; the wheel, the drag and Esc are fixed. Rumble follows the game's own
+vibration calls and can be switched off.
 
-## Audio
+**An in-game settings bar.** Press **F10** in the game window for the runtime settings bar: resolution, graphics
+(display mode, aspect ratio, VSync, FPS counter), controller settings (the detected gamepads per port, setting up one SDL
+does not recognise, the key table and rebinding, vibration) and audio (Master, Music for background music, jingles and
+the movie, Sound Effects for menu, battle and field sounds, Voices for spoken lines, and Mute). Changes go to
+`Config.toml`.
 
-F10 > Audio has Master, Music (background music, jingles, the movies), Sound Effects (menu, battle and field sounds)
-and Voices (spoken lines), plus Mute and its shortcut. The game's own Options > Sound (Mono by default, or Stereo) still
-decides whether it mixes in stereo.
+**Offline only.** The game has no online features, so the runtime has no network stack and never connects to the
+internet.
+
+> [!NOTE]
+> Version 1.0.0. Every milestone is done: boot, graphics, the controller, memory-card saves, audio, the movie, the
+> title, a battle and the setup. What is left in [STATUS.md](STATUS.md) is clean-up, and the known differences below.
+
+Known differences from the original:
+
+- A reset (the game's `OSResetSystem` call) closes the program instead of restarting the game.
+- Only on Windows has the game been built and played. The Linux setups (x86_64 and aarch64 AppImages) and the macOS
+  setup are built by CI and published with each release, but no game has been built or played with them yet.
+
+## Requirements
+
+- One of:
+  - Windows 10 (1903 or newer) or 11, x64, with a GPU that supports Direct3D 12 or Vulkan
+  - Linux, x86_64 or aarch64, with a GPU that supports Vulkan or OpenGL
+  - macOS 12 or later, Apple silicon (arm64) or Intel (x86_64), with Metal
+- Free disk space: about 20 GB for the setup (it checks before it starts: the extracted disc, the local build and a
+  margin; most of it is freed once the game is installed unless you keep the build files), or about 3 GB for a source
+  build (about 1.2 GB for the extracted disc, about 1.6 GB for the translated sources and the build)
+- A clean, unmodified **NTSC-U `GOQEAF`** disc image of One Piece: Grand Adventure, dumped by you.
+  `main.dol` is checked by SHA-256 (`projects/opga/recomp.yml`); any other region or a modified executable is rejected.
+
+> [!NOTE]
+> Nobody here will tell you where to get the game. Dumping your own disc is on you, and links to game files won't be
+> provided or tolerated.
+
+## Installing with the setup
+
+The setup in [`launcher/`](launcher/README.md) is the player-facing way in: one file per platform
+(`opga-recomp-setup.exe`, an AppImage, a macOS .pkg) that carries the translator and a portable compiler toolchain but no game code. Run it, pick your NTSC-U `GOQEAF` disc image
+(ISO / GCM, or RVZ, WIA, GCZ, CISO or TGC), and it checks that the image is a GameCube disc with that game id and an
+unmodified `main.dol`, extracts it, translates and compiles the game on your machine (a one-time wait), installs it with
+shortcuts, and starts it. There is no system-settings file to copy: a GameCube game keeps its settings on the memory
+card. Started again (or from the shortcut) it launches the game, and a newer setup updates the installation in place.
+
+Build the Windows setup with `powershell -ExecutionPolicy Bypass -File launcher/Build-Installer.ps1`; see
+[`launcher/README.md`](launcher/README.md) for the command line, the other platforms, the installed layout and where
+saves go.
 
 ## Building from source
 
 Owning the game is still required even if you compile everything yourself.
 
-You'll need: .NET 11 SDK, Node.js 20+, CMake 3.25+, Ninja and LLVM-MinGW clang
+The steps below are for Windows. On Linux and macOS, `launcher/local-build.sh` and `launcher/local-build-macos.command`
+run the same translate → configure → compile chain with the host's clang; see [`launcher/README.md`](launcher/README.md).
+
+On Windows you'll need: .NET 11 SDK, Node.js 20+, CMake 3.25+, Ninja and LLVM-MinGW clang
 (`winget install MartinStorsjo.LLVM-MinGW.UCRT`, or point `OPGA_LLVM_MINGW` at its `bin` folder).
 
 1. Extract your disc into `data/extract` at the repository root, so that `data/extract/sys/main.dol` and
    `data/extract/files/` exist (a GameCube disc has no partitions). With Wiimm's ISO Tools:
    `wit extract <your image> <temp>` and move `<temp>/P-GOQE/sys` and `<temp>/P-GOQE/files` into `data/extract/`.
    `data/` is ignored by git; it can be a folder or a directory link.
-2. Put Dolphin's `Sys/totaldb.dsy` at `data/totaldb.dsy` (or point `OPGA_DOLPHIN_DSY` at it) if you want to rerun `map`.
-3. Translate and compile:
+2. Translate and compile:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools/build.ps1 -Stage translate
@@ -102,9 +142,17 @@ powershell -ExecutionPolicy Bypass -File tools/build.ps1 -Stage configure
 powershell -ExecutionPolicy Bypass -File tools/build.ps1 -Stage compile
 ```
 
+3. Run it (portable layout: Config.toml, the memory card, cache and logs go to `build/native/UserData`; the log is
+   `build/logs/run.log`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/run.ps1 -Seconds 600
+```
+
 The full pipeline is `map` → `rebind` → `translate` → `configure` → `compile` (`tools/build.ps1` with no `-Stage`
-runs all of them). `map` and `rebind` regenerate files that are committed: `map` needs `data/totaldb.dsy` and the
-Ghidra function list `projects/opga/ghidra_functions.txt`. Logs go to `build/logs/<stage>.log`.
+runs all of them). `map` and `rebind` regenerate files that are already committed: `map` needs Dolphin's
+`Sys/totaldb.dsy` (`data/totaldb.dsy` or `OPGA_DOLPHIN_DSY`) and the Ghidra function list
+`projects/opga/ghidra_functions.txt`. Logs go to `build/logs/<stage>.log`.
 
 The translator builds and tests on its own, with no game data:
 
@@ -113,20 +161,27 @@ dotnet build translator/Translator.sln -c Release
 dotnet test translator/Translator.sln -c Release
 ```
 
+Milestones M1, M3 and M6 to M10 have a gate script in `tools/` (`m1-gate.mjs`, `m3-gate.mjs`, `m6-gate.mjs` to
+`m10-gate.mjs`; `m6`-`m9` with an `m*-check.mjs` that makes the runs the gate judges); [STATUS.md](STATUS.md) says what
+each one checks and gives the evidence for the other milestones.
+
 ### Layout
 
 | Path | What |
 |---|---|
 | `translator/` | C# translator: DOL → IR/SSA → one C++ function per guest function |
-| `runtime/` | C++ runtime: HLE of the SDK (still the Wii RVL SDK + IOS of the base) and game HLE in `runtime/src/hle/opga/` |
-| `third_party/aurora/` | aurora (GX / VI / PAD / SI / CARD / AR on WebGPU + SDL3), configured for GameCube |
+| `runtime/` | C++ runtime: HLE of the Dolphin SDK parts the game needs (OS, DVD, VI, GX, PAD, AI / DSP, AR / ARQ, CARD), the GameCube AX microcode mixer, game-specific HLE in `runtime/src/hle/opga/` |
+| `third_party/aurora/` | aurora (GX / VI rendering and the window on WebGPU through Dawn; PAD, SI, CARD and ARAM; input and audio output through SDL3), configured for GameCube |
 | `projects/opga/recomp.yml` | translator manifest: DOL hash, memory, SDA bases, entry, function map |
 | `projects/opga/MAP.txt` | generated function map (Ghidra starts + Dolphin SDK signatures + thunk families) |
-| `projects/opga/map_config.json` | SDK spans and fixed boot symbols for the map, with the evidence for each |
+| `projects/opga/map_config.json` | SDK spans, fixed boot symbols and loop splits that are not function starts, with the evidence for each |
+| `projects/opga/sdk_names.tsv` | SDK names given by hand from the game's code (`ADDR<TAB>Name<TAB>evidence`) |
+| `projects/opga/rebind_overrides.tsv` | manual SDK address overrides (`MKWADDR<TAB>OPGAADDR\|unbound<TAB>note`) |
+| `projects/opga/rebind_report.md` | generated: mapped / unbound / TODO runtime addresses |
 | `projects/mkwii-reference/MAP.txt` | reference SDK symbol map, used only to rebind the runtime's SDK addresses |
-| `tools/` | build, run, map, rebind and status scripts (developer checkout) |
-| `launcher/` | the player setup and launcher (still the Wii flow; see STATUS.md) |
-| `docs/` | design notes ([reference-study.md](docs/reference-study.md)) |
+| `tools/` | build, run, map, rebind, status and milestone gate scripts (developer checkout) |
+| `launcher/` | the player setup and launcher: GameCube disc check, local build with a bundled toolchain, install, launch |
+| `docs/` | design notes ([reference-study.md](docs/reference-study.md)) and the README banner |
 | `generated/`, `build/` | outputs, never committed: they contain translated game code |
 
 ## FAQ
@@ -138,12 +193,23 @@ No. Everything is compiled to native code before you press play. At run time not
 No. The translated code is derived from the game, so it is never committed or released. You build it from your own dump.
 
 **Which game version works?**
-Only the NTSC-U release `GOQEAF`. Translating another executable against this manifest would
-give a subtly broken game.
+Only the NTSC-U release `GOQEAF`. Translating another executable against this manifest would give a subtly broken game.
+
+**Does it run on Linux or macOS?**
+Both are supported: the Linux AppImages (x86_64, aarch64) and the macOS setup (`.pkg`, `.run`) are built and published
+with each release. So far the game itself has only been built and played on Windows, so reports from Linux and macOS
+are welcome.
+
+**The game crashed or stopped with an error.**
+Errors are loud on purpose. Open an issue with `build/logs/run.log` (or the log in the user data folder) attached.
+
+**Will you fix original bugs?**
+No. Behaviour identical to the original game on real hardware is the goal. Report only things where this build differs
+from the game.
 
 **Is it done?**
-Mostly. The game boots and plays at 60 FPS with sound; not every mode and stage has been played through. See
-[STATUS.md](STATUS.md).
+Every milestone in [STATUS.md](STATUS.md) is done; what is left there is clean-up. Not every mode, stage and character
+has been played through yet, so reports from the parts not listed above are welcome.
 
 ## AI usage
 
@@ -154,10 +220,10 @@ running in Dolphin.
 
 - **[WiiCompiled](https://github.com/patchzyy/wiicompiled)** - the basis of this project: its translator, runtime,
   aurora fork and setup (`launcher/`) were taken as the starting point, through the One Piece Unlimited Cruise and
-  Unlimited Adventure recompilations. GPL-3.0.
+  Unlimited Adventure recompilations, and adjusted for this game and the GameCube. GPL-3.0.
 - **[aurora](https://github.com/encounter/aurora)** - the GX rendering / windowing / GameCube SDK backend. MIT.
-- **[Dawn](https://dawn.googlesource.com/dawn)** - Google's WebGPU implementation behind aurora's Direct3D, Vulkan and
-  OpenGL backends.
+- **[Dawn](https://dawn.googlesource.com/dawn)** - Google's WebGPU implementation behind aurora's Direct3D, Vulkan,
+  Metal and OpenGL backends.
 - **[Dolphin Emulator](https://github.com/dolphin-emu/dolphin)** - the reference for GameCube hardware behaviour, the SDK
   signature database used to name SDK functions, and the source of the free DSP coefficient ROM bundled with the
   runtime.
