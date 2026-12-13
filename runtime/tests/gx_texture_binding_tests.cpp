@@ -96,11 +96,11 @@ protected:
 TEST_F(RuntimeTextureBindingTest, RepeatedBindingSkipsMetadataAndExistingHostLoad) {
     Init();
     Warm();
-    Memory::Write32(kGuestGxData + 0x5FC, 0x20);
+    Memory::Write32(kGuestGxData + GxDataOffset(0x5FCu), 0x20);
     Memory::Write16(kGuestGxData + 2, 0x1234);
     ExpectFast();
     EXPECT_TRUE(capture_fifo().empty());
-    EXPECT_EQ(Memory::Read32(kGuestGxData + 0x5FC), 0x21u);
+    EXPECT_EQ(Memory::Read32(kGuestGxData + GxDataOffset(0x5FCu)), 0x21u);
     EXPECT_EQ(Memory::Read16(kGuestGxData + 2), 0);
 }
 
@@ -420,11 +420,11 @@ TEST_F(RuntimeTextureBindingTest, InvalidMapDoesNotCaptureOrValidateDescriptor) 
 
         TextureBindingTest::unreadableObject = CanonicalizeGxMainRamAddress(kObject);
         const auto accesses = TextureBindingTest::unreadableObjectAccesses;
-        Memory::Write32(kGuestGxData + 0x5FC, 0x20);
+        Memory::Write32(kGuestGxData + GxDataOffset(0x5FCu), 0x20);
         Memory::Write16(kGuestGxData + 2, 0x1234);
 
         Load(kObject, 8);
-        EXPECT_EQ(Memory::Read32(kGuestGxData + 0x5FC), 0x21u);
+        EXPECT_EQ(Memory::Read32(kGuestGxData + GxDataOffset(0x5FCu)), 0x21u);
         EXPECT_EQ(Memory::Read16(kGuestGxData + 2), 0u);
         GxWorker::Sync();
         EXPECT_EQ(TextureBindingTest::unreadableObjectAccesses, accesses);
