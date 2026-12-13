@@ -1,3 +1,5 @@
+<img width="1651" height="430" alt="One Piece: Grand Recompilation" src="docs/banner.png" />
+
 # One Piece: Grand Recompilation
 
 <p align="center">
