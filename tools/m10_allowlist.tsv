@@ -1,4 +1,3 @@
 # M10 gate allowlist: launcher text that is legitimate for a GameCube launcher. path<TAB>regex (matched against the line)<TAB>reason
 launcher/OpgaRecomp.Setup.Common/NodToolInfoParser.cs	Wii|[Pp]artition	recognises and rejects Wii discs in nodtool info output ("Partition N" / "Invalid GC/Wii magic" lines of nod info.rs) and tells the user so
-launcher/prepare-portable-tools.sh	^slim_llvm_repository=One-Piece-Unlimited-Cruise/opua-recomp$	toolchain download pin: the SHA-256-pinned slim LLVM archives (no game code) come from the forked-from repository's toolchain release until opga-recomp publishes its own
 launcher/README.md	\[WiiCompiled\]\(https://github\.com/patchzyy/wiicompiled\)	GPL-3.0 credit for the upstream launcher project, by its real name

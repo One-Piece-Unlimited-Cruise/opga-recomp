@@ -32,8 +32,8 @@ Done in the scaffold:
 - **Dev tools for the GameCube layout.** The disc is `data/extract/sys` + `data/extract/files` (no `DATA/` partition
   level): `tools/build.ps1` (translate entry read from `recomp.yml`), `tools/run.ps1`, `tools/make-icon.mjs` (product
   icon from the GameCube banner `files/opening.bnr`, BNR1 96x32 RGB5A3, centred on a square).
-- The slim LLVM toolchain still comes from the `opua-recomp` release `toolchain-llvm-22.1.8-r4`
-  (`launcher/prepare-portable-tools.sh`) until this repository publishes its own.
+- The slim LLVM toolchain comes from this repository's release `toolchain-llvm-22.1.8-r1` (built by
+  `toolchain.yml`, pinned by SHA-256 in `launcher/prepare-portable-tools.sh`).
 
 Comments in `runtime/src` that describe Unlimited Adventure behaviour say "OPUA"; every guest address in
 `runtime/src/hle/**` (`MKW_GADDR`, `PPC_NATIVE_OVERRIDE`, `OPGA_TODO`, `OPGA_UNBOUND`) is still a `RIPEAF` address with

@@ -31,10 +31,8 @@ llvm_version=22.1.8
 # The release that carries the slim LLVM archives: toolchain.yml builds them when a toolchain-* tag is
 # pushed and publishes them with a SHA256SUMS file. The archives are pinned by SHA-256 below; a new
 # toolchain tag means new pins from that release's SHA256SUMS.
-# opga-recomp has no toolchain release yet: the archives (same pins; an LLVM build, no game code) come from the
-# toolchain release of the recompilation this repository was forked from until a toolchain-* tag is pushed here.
-slim_llvm_repository=One-Piece-Unlimited-Cruise/opua-recomp
-slim_llvm_release=toolchain-llvm-22.1.8-r4
+slim_llvm_repository=One-Piece-Unlimited-Cruise/opga-recomp
+slim_llvm_release=toolchain-llvm-22.1.8-r1
 cmake_version=4.3.3
 ninja_version=1.13.2
 destination="$script_dir/artifacts/portable-tools"
@@ -74,13 +72,13 @@ done
 
 case "$arch" in
     x86_64) slim_llvm_asset=slim-llvm-$llvm_version-linux-x86_64.tar.xz
-            slim_llvm_sha256=544c375563a24fa61c52c94502ebbc78941f291a4b619a64bfbd90cb7941eb74
+            slim_llvm_sha256=df1a958191789a61132a25857484d93148625d4d1185dbab7d2483efc8776ad5
             cmake_release_arch=x86_64
             cmake_sha256=927b2368a946c37269c3a66225ab00544e756459cdd0b5d0da438694fb9ff802
             ninja_asset=ninja-linux.zip
             ninja_sha256=5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6 ;;
     aarch64) slim_llvm_asset=slim-llvm-$llvm_version-linux-aarch64.tar.xz
-            slim_llvm_sha256=9d60473345a3862dcdf8c9866e96ed4e5a3f593b92e6aaf51b5608a767c7c4ba
+            slim_llvm_sha256=38c7a8b014c427bd9d159cf77a2bfdf392df0513de87cfafb2026f0cdab076c6
             cmake_release_arch=aarch64
             cmake_sha256=9ea38356dbd3e32e51029a3e09a0f2f8e117ef4fbcaad7a21ffb36409bbd5cb4
             ninja_asset=ninja-linux-aarch64.zip
