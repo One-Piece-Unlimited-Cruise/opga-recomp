@@ -3,9 +3,10 @@
 // catalog bp-001-cheats-menu.md) done by the runtime with native wrappers instead of patched DOL words, so the
 // translated game stays the retail main.dol. Game facts: vault entities/battle-pause-menu-and-cheats.
 //
-// The item opens a selector with four toggles for player 1 (fighter 0): Infinite HP, Infinite Gauge, No Knockdown,
-// Always Defense Break. A flips the highlighted one and keeps the selector open; B goes back. The flags live in
-// guest RAM, all off at boot, and stay set from battle to battle.
+// The item opens a selector with five toggles: Infinite HP, Infinite Gauge, No Knockdown and Always Defense Break for
+// player 1 (fighter 0), and Infinite time (a battle's time limit does not count down). A flips the highlighted one
+// and keeps the selector open; B goes back. The flags live in guest RAM, all off at boot, and stay set from battle to
+// battle.
 //
 // Guest memory: the block at the start of the OS arena that system_bridge.cpp keeps free (cheats_menu.h), laid out
 // as BP-001's data: flags, selector x offset, selector table, message records, TPL image entries / headers, the
@@ -32,10 +33,11 @@ namespace {
 
 using CheatsLabels::kHeight;
 
-constexpr const char* kCheats[] = {"Infinite HP", "Infinite Gauge", "No Knockdown", "Always Defense Break"};
-constexpr uint32_t kCheatCount = 4;
+// "time" in lower case: the game's menu-font words have no capital T (cheats_labels.cpp SourceWords).
+constexpr const char* kCheats[] = {"Infinite HP", "Infinite Gauge", "No Knockdown", "Always Defense Break", "Infinite time"};
+constexpr uint32_t kCheatCount = 5;
 constexpr uint32_t kLabelCount = 1 + 2 * kCheatCount;  // 0 "Cheats", 1 + 2i "<cheat i>: Off", 2 + 2i "...: On"
-enum Cheat : uint32_t { kInfiniteHp = 0, kInfiniteGauge = 1, kNoKnockdown = 2, kDefenseBreak = 3 };
+enum Cheat : uint32_t { kInfiniteHp = 0, kInfiniteGauge = 1, kNoKnockdown = 2, kDefenseBreak = 3, kInfiniteTime = 4 };
 
 constexpr uint32_t kGroupMenu = 0xB;        // message group of the pause menu's pre-rendered words
 constexpr uint32_t kMsgCheats = 0x100;      // our records: 0x100 "Cheats", 0x101 + i cheat i (Off / On by its flag)
@@ -46,10 +48,11 @@ constexpr uint32_t kMessageGroups = 0x803E3248;   // *(*(kMessageGroups + 4 * gr
 constexpr uint32_t kFighters = 0x803F7E18;  // fighter i = *(kFighters + 4i) (r13-0x7F88)
 constexpr uint32_t kPads = 0x80392430;      // per player, stride 0x34: +8 trigger (0x8000 A, 0x40 START, 0x10000 B), +0x10 repeat
 
-// Block layout (offsets from CheatsMenu::BlockBase(), as BP-001's section after its code).
+// Block layout (offsets from CheatsMenu::BlockBase(), as BP-001's section after its code, with room for 8 flag bytes).
 constexpr uint32_t kOffFlags = 0x0;
-constexpr uint32_t kOffXOffset = 0x4;
-constexpr uint32_t kOffTable = 0x8;
+constexpr uint32_t kOffXOffset = 0x8;
+constexpr uint32_t kOffTable = 0xC;
+static_assert(kCheatCount <= kOffXOffset - kOffFlags, "one flag byte per cheat");
 constexpr uint32_t kOffRecords = kOffTable + kCheatCount * 12;
 constexpr uint32_t kOffImageEntries = kOffRecords + kLabelCount * 0x18;
 constexpr uint32_t kOffTexHeaders = kOffImageEntries + kLabelCount * 8;
@@ -196,7 +199,7 @@ bool EnsureReady() {
         at += static_cast<uint32_t>(label.c4.size());
     }
     // The flags start off; the block is outside every game heap, so they keep their value from battle to battle.
-    Memory::Write32(Block(kOffFlags), 0);
+    for (uint32_t i = kOffFlags; i < kOffXOffset; ++i) Memory::Write8(Block(i), 0);
     // pause item type 8 shows "Cheats" (main.dol's label for it is message 0x56 "Vibration")
     Memory::Write16(kItemLabelTable + 2 * kItemCheats, kMsgCheats);
     g_state = 1;
@@ -208,7 +211,7 @@ bool EnsureReady() {
 
 } // namespace
 
-// (1) message lookup FUN_802CC200(group, index): group 0xB, index 0x100..0x104 -> our records.
+// (1) message lookup FUN_802CC200(group, index): group 0xB, index 0x100..0x100 + kCheatCount -> our records.
 extern "C" void OpgaCheats_MessageLookup(CpuContext* ctx) {
     constexpr uint32_t kAddress = 0x802CC200;
     if (CheatsMenu::Enabled() && g_state > 0) {
@@ -449,3 +452,40 @@ extern "C" void OpgaCheats_HitResult(CpuContext* ctx) {
     }
 }
 REGISTER_NATIVE_WRAPPER_AS(0x800543A0, OpgaCheats_HitResult, "OpgaCheats_HitResult");
+
+// (9) Infinite time, FUN_800A2C38(round controller): the battle clock. Unless param-block flags 0x7E / 0x10 /
+// 0x8000000 (no limit) are set or the time is already below 0, it subtracts 10/9 (0x803FA180) from the remaining time,
+// a float at controller +0xC, copies it to param +0x194 (*(0x803F85A0)), shows (int) of it on the HUD clock, and at
+// <= 0 ends the round (time up). Every timed rule that ends on the clock reads it through here or +0x194. With the cheat
+// on, the wrapper adds the step before the call, so the game runs its own tick (HUD refresh, no time up) on an
+// unchanged time, then puts the exact value back at +0xC and +0x194.
+extern "C" void OpgaCheats_BattleClock(CpuContext* ctx) {
+    constexpr uint32_t kAddress = 0x800A2C38;
+    constexpr uint32_t kStep = 0x803FA180;   // float 10/9 per tick
+    constexpr uint32_t kParams = 0x803F85A0; // battle parameter block pointer (r13-0x7800)
+    const uint32_t ctrl = ctx->gpr[3];
+    auto readFloat = [](uint32_t address) { const uint32_t bits = Memory::Read32(address); float f; std::memcpy(&f, &bits, 4); return f; };
+    auto writeFloat = [](uint32_t address, float f) { uint32_t bits; std::memcpy(&bits, &f, 4); Memory::Write32(address, bits); };
+    if (!(CheatsMenu::Enabled() && g_state > 0 && ctrl && Flag(kInfiniteTime))) {
+        GuestFunctions::NextTranslation(kAddress)(ctx);
+        return;
+    }
+    const uint32_t savedBits = Memory::Read32(ctrl + 0xC);
+    float saved;
+    std::memcpy(&saved, &savedBits, 4);
+    if (!(saved >= 0.0f)) {  // time already up (or NaN): the game's own path
+        GuestFunctions::NextTranslation(kAddress)(ctx);
+        return;
+    }
+    const float raised = saved + readFloat(kStep);
+    writeFloat(ctrl + 0xC, raised);
+    GuestFunctions::NextTranslation(kAddress)(ctx);
+    const bool ticked = Memory::Read32(ctrl + 0xC) != [&] { uint32_t b; std::memcpy(&b, &raised, 4); return b; }();
+    Memory::Write32(ctrl + 0xC, savedBits);
+    if (ticked) {
+        const uint32_t params = Memory::Read32(kParams);
+        if (params) Memory::Write32(params + 0x194, savedBits);
+        Note(kInfiniteTime, ("battle clock held at " + std::to_string(static_cast<int>(saved))).c_str());
+    }
+}
+REGISTER_NATIVE_WRAPPER_AS(0x800A2C38, OpgaCheats_BattleClock, "OpgaCheats_BattleClock");

@@ -81,7 +81,8 @@ The clash labels are the game's own textures: the release carries only the new i
 the runtime paints it onto the label when the game loads that texture.
 
 **A Cheats item in the battle pause menu** (not in the game). Pause during a battle and pick **Cheats** to switch Infinite
-HP, Infinite Gauge, No Knockdown and Always Defense Break for player 1. A toggles the highlighted cheat, B goes back.
+HP, Infinite Gauge, No Knockdown and Always Defense Break for player 1, and Infinite time, which stops a timed battle's
+clock from counting down. A toggles the highlighted cheat, B goes back.
 The cheats start off and stay as set from battle to battle until the game is closed. Turn the item off with
 `cheats_menu = false` under `[game]` in `Config.toml`. It is the Dolphin patch BP-001 (`programs/CheatsMenu`) done by the
 runtime (`runtime/src/hle/opga/cheats_menu.cpp`): the game stays the retail `main.dol`, and the labels are made in the

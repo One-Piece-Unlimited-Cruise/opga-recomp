@@ -14,7 +14,7 @@ namespace CheatsMenu {
 // Guest memory for the cheat flags, the selector table and the label textures: the start of the OS arena, which the
 // game's OSInit takes from BootInfo arenaLo (0x80000030) when it is set (801F57DC-801F57FC). With the menu on, the
 // runtime seeds arenaLo this much higher (system_bridge.cpp), so the game's heaps start after the block.
-inline constexpr uint32_t kBlockSize = 0xC000;
+inline constexpr uint32_t kBlockSize = 0x10000;  // the tables and 11 label textures take about 0xC300
 inline uint32_t BlockBase() { return ::GuestRegion::CurrentFacts().mem1ArenaLo; }
 
 // Whether the menu is on for this run ([game] cheats_menu; OPGA_HLE_CHEATS=0 turns it off for one run). Inline, so
