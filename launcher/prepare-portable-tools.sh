@@ -31,7 +31,7 @@ llvm_version=22.1.8
 # The release that carries the slim LLVM archives: toolchain.yml builds them when a toolchain-* tag is
 # pushed and publishes them with a SHA256SUMS file. The archives are pinned by SHA-256 below; a new
 # toolchain tag means new pins from that release's SHA256SUMS.
-slim_llvm_repository=One-Piece-Unlimited-Cruise/opga-recomp
+slim_llvm_repository=Onepiecefreak-s-Recompilations/opga-recomp
 slim_llvm_release=toolchain-llvm-22.1.8-r1
 cmake_version=4.3.3
 ninja_version=1.13.2
