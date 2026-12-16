@@ -45,6 +45,10 @@ extern "C" uint32_t GX__Init_8016b850(uint32_t fifoBase, uint32_t fifoSize)
         Memory::Write32(kGXDataAddr + GxDataOffset(0x5e8u), 0);
         Memory::Write32(kGXDataAddr + GxDataOffset(0x5fcu), 0);
         Memory::Write32(kGXDataPtrAddr, kGXDataAddr);
+        // cmode0 / cmode1 as the SDK's GXInit leaves them (blend none, SRCALPHA/INVSRCALPHA, dither, colour and
+        // alpha update on; dst alpha off). The pixel HLEs keep both current (gx_pixel.cpp MirrorGxDataField).
+        Memory::Write32(kGXDataAddr + GxDataOffset(0x220u), 0x410004BCu);
+        Memory::Write32(kGXDataAddr + GxDataOffset(0x224u), 0x42000000u);
         // GXData+0x5F8 was just cleared; drop any stale recording shadow with it.
         BeginDisplayListRecording(0, 0);
     } catch (const ::Memory::AccessViolation& e) {
