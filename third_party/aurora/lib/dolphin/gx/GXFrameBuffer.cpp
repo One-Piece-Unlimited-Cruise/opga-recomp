@@ -208,10 +208,18 @@ void copy_tex(const void* dest, GXBool clear, u32 copyControl) noexcept {
                          static_cast<u64>(fbWidth) * fbHeight;
   const bool persistent =
       !is_depth_format(texCopyFmt) && (smallCopy || copy.consecutiveFrames < CopyWarmupFrames);
+  // "Disable copy filter" covers texture copies too, as in Dolphin. A game that pastes a copy back onto the
+  // screen would otherwise show it with the deflicker blur that the unfiltered display copy no longer puts on
+  // the rest of the frame: One Piece Unlimited Adventure's post effect (8009BB78) repairs its 160x112 scratch
+  // corner from a full-frame copy every frame, and that corner stood out as a blurred quarter-screen block.
+  auto filter = copy_filter_taps();
+  if (g_config.disableCopyFilter) {
+    filter = {0, filter[0] + filter[1] + filter[2], 0};
+  }
   gfx::resolve_pass_into(copy.handle, rect, clearColor, clearAlpha, clearDepth, g_gxState.clearColor,
                          clear_depth_value(), texCopyFmt, g_gxState.pixelFmt,
                          {
-                             .copyFilter = copy_filter_taps(),
+                             .copyFilter = filter,
                              .copyFilterRowStride = static_cast<float>(rect.height) / std::max(src.height, 1),
                              .clampTop = (copyControl & GX_CLAMP_TOP) != 0,
                              .clampBottom = (copyControl & GX_CLAMP_BOTTOM) != 0,
